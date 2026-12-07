@@ -1,0 +1,188 @@
+# Smith Mountain Lake level display
+
+A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing seven screens you flip through:
+
+1. **Lake level** (shown first): the latest level, whether it's rising or falling and how fast (ft/hr and in/hr), the date and time of the reading, full pond (795.00 ft) with how far the lake is above or below it, and the water temperature with its hourly trend
+2. **Past week** chart
+3. **Past month** chart
+4. **Past year** chart
+5. **Hardy, VA weather**: a weather-station style dashboard with the forecast, outdoor temperature, wind, sun and UV, rainfall, barometer, and the date and time
+6. **Radar**: a live, animated weather radar map centered on STB (a red dot just southeast of Hardy) that loops the last 50 minutes, with a time label, a rain-intensity color key, and + / − buttons to zoom in and out
+7. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA) in a retro LCD style. At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
+
+The charts are the site's own images, so they match smithmountainlakelevel.com exactly: the same axes, the labeled lake-level lines on the right (floodplain, boat floats, SeaDoo floats, full pond, normal pond) and the water temperature.
+
+To flip between screens, tap the big ‹ › arrows on the sides or swipe left or right. The dots at the bottom show which screen you're on. Ten minutes after the last tap, it goes back to the lake level screen.
+
+The weather screen uses Open-Meteo (open-meteo.com), a free weather service that needs no account. There's no weather station at the house, so these are Open-Meteo's estimates for Hardy, based on weather models and nearby stations, updated every 10 minutes. Rain totals are estimates too, so they can differ from a rain gauge in the yard.
+
+The aviation screen uses the National Weather Service's Aviation Weather Center (aviationweather.gov), checked every 10 minutes. METARs normally come out once an hour, so the METAR time on screen is usually 0–60 minutes old; it turns red if the report is more than 2 hours old. Density altitude is calculated from the field elevation, altimeter setting and temperature with the standard formula.
+
+The radar is the National Weather Service's NEXRAD radar, provided as map tiles by the Iowa Environmental Mesonet at Iowa State University and updated about every 5 minutes. It's drawn on the USGS National Map. All three are free and need no account. The radar only downloads while its screen is showing.
+
+The lake level and charts come from smithmountainlakelevel.com, the same site your dad already uses (it gets its data from AEP every hour). The water temperature comes from sml.today's sensor at the southern end of the lake, which updates every few minutes. It can differ slightly from the rounded temperature on the charts. The display checks the site every 10 minutes. If the internet goes down, it keeps showing the last reading, and a note appears at the bottom once that reading is more than 3 hours old.
+
+## What to buy
+
+| Part | Notes |
+|---|---|
+| Raspberry Pi 5 (2 GB is plenty) | The small computer that runs everything. It **must be a Pi 5**: the 10.1" Touch Display 2 doesn't work with a Pi 4 or older. |
+| Raspberry Pi Touch Display 2, **10.1"** (1200×1920) | The touchscreen. The box includes the ribbon cable, the power cable and the screws to mount the Pi on the back. |
+| Official Raspberry Pi 5 power supply (27W USB-C) | This one supply runs both the Pi and the screen, so it needs the full-strength official one. Cheaper chargers cause random restarts and warnings. |
+| microSD card, 32 GB | Holds the operating system |
+| A stand or frame for the screen | Anything that holds a 10" tablet-style screen upright on a shelf or counter |
+
+Once it's set up, there's a single power cord, and it connects over Wi-Fi, so all your dad has to do is plug it in.
+
+## Setup (about 45 minutes, done once at your house)
+
+### 1. Put Raspberry Pi OS on the memory card
+
+1. On your computer, install **Raspberry Pi Imager** from raspberrypi.com/software.
+2. Pick your Pi model, then **Raspberry Pi OS (64-bit)**. Use the regular version with the desktop, not "Lite".
+3. When it asks about OS customisation, click **Edit settings** and fill in:
+   - a username and password (write them down)
+   - **Wi-Fi: your dad's Wi-Fi name and password**, so it connects as soon as he plugs it in. If you'd rather test at your house first, enter your own Wi-Fi and change it later (see Troubleshooting below).
+   - time zone **America/New_York**
+4. Write the card and put it in the Pi.
+
+### 2. Put the Pi and screen together
+
+1. Connect the ribbon cable from the screen to the Pi 5's display port (marked **DISP**, or CAM/DISP on some boards). The cable only goes in one way. Lift the little latch, slide the cable in, and press the latch down.
+2. Connect the screen's small power cable to the Pi's GPIO pins. Use the 5V and ground (GND) pins as shown in the instructions that come with the screen. **Check this twice before powering on**, because plugging it in backwards can damage the screen.
+3. Screw the Pi onto the back of the screen with the included screws.
+4. Plug in a USB keyboard and mouse for setup, then plug the power supply into the Pi.
+
+### 3. Turn the screen sideways (landscape)
+
+The screen starts in portrait (tall) mode. To switch it:
+
+1. Open the Raspberry Pi menu (top-left) → **Preferences → Control Centre → Screens**. (Older versions of Raspberry Pi OS call it Preferences → Screen Configuration.)
+2. Right-click the screen shown there (it's labeled DSI), choose **Orientation**, and pick the landscape option that's the right way up for how the screen will sit in its stand.
+3. Click **Apply**, then **OK** to keep it.
+4. Tap around the screen with your finger to check that touches land where you tap. If they don't, look for a **Touchscreen** option in the same Screens settings and set it to match the new orientation.
+
+### 4. Copy over the two files
+
+Put `lakewatch.py` and `install.sh` in a folder called `lakewatch` in the Pi's home folder. A USB stick is the easiest way to do this.
+
+### 5. Run the installer
+
+Open **Terminal** on the Pi and type:
+
+```
+cd ~/lakewatch
+bash install.sh
+```
+
+It asks for the Pi password once. When it finishes, it prints the current reading, something like:
+
+```
+{"level_ft": 790.32, "direction": "rising", "rate_ft_per_hr": 0.04, ...}
+```
+
+### 6. Reboot
+
+```
+sudo reboot
+```
+
+The Pi starts up straight into the lake display, full screen and sideways. From now on it does this every time it gets power. You can unplug the keyboard and mouse.
+
+## Adding a home weather station (optional)
+
+The display works with two kinds of home weather station: a **Tempest** (including the 2026 model, "Tempest '26") or an **Ecowitt** such as the Wittboy GW3001. It listens for both at all times, so you don't have to change any settings when you pick one. Once a station is connected, the weather screen shows readings from the station on your dad's property instead of Open-Meteo's estimates: temperature, humidity, dew point, feels-like, wind and gusts, sunlight and UV, rain and pressure. The Forecast panel and sunrise/sunset still come from Open-Meteo.
+
+**How to tell where the numbers come from:** each panel on the weather screen has a small tag on its top border. A green **STATION** tag means it's showing the station's readings, and an orange **OPEN-METEO** tag means it's showing estimates. The bottom-right corner shows the overall status:
+
+- **Tempest station · live** or **Ecowitt station · live** (green dot): the station is reporting.
+- **Tempest station offline 25 min · using Open-Meteo** (orange dot): nothing has arrived from the station for more than 10 minutes, so the screen has switched back to estimates. It switches back to the station by itself as soon as readings return.
+- **Open-Meteo estimates** (blue dot): no station has ever reported.
+
+**Lightning:** a line under the clock shows the number of strikes today and how far away the last one was. The Tempest has a lightning sensor built in; for an Ecowitt, add the WH57 lightning sensor.
+
+### Connecting a Tempest (including Tempest '26)
+
+There's nothing to set up on the Pi. The Tempest hub sends its readings over the home network every minute (wind every 3 seconds), and the display picks them up automatically.
+
+1. Set up the Tempest with the Tempest app, following its instructions, and connect the hub to your dad's Wi-Fi. The hub only uses 2.4 GHz Wi-Fi.
+2. Make sure the hub and the Pi are on the **same** Wi-Fi network. If the router has a separate "guest" or "smart home/IoT" network, put both devices on the same one. Those separate networks usually block devices from seeing each other.
+3. Within a minute or two of the hub coming online, the weather screen's tags turn green and the corner says "Tempest station · live". The wind compass then updates every 20 seconds.
+
+**Rain with a Tempest:** the hub reports rain minute by minute, and the display adds it up into today's total. For days before the Tempest was installed, the month and year totals use Open-Meteo's estimates, and they switch to the Tempest's own numbers day by day after that.
+
+**Optional, but recommended: link your Tempest account.** Tempest's own servers double-check each day's rain total (a process they call RainCheck) and calculate sea-level pressure for the station's exact height. Linking the account lets the display use those official numbers. It also keeps the weather screen working if the hub's local readings ever can't reach the Pi (for example, if they end up on different networks). To set it up:
+
+1. On a computer, sign in at **tempestwx.com**, go to **Settings → Data Authorizations**, and create a **personal access token**. It's a long string of letters and numbers.
+2. Find your **station ID**, a number shown in the web address when you view the station (for example `tempestwx.com/station/123456`).
+3. In `lakewatch.py`, near the top, set:
+   - `TEMPEST_TOKEN = "paste-the-token-here"`
+   - `TEMPEST_STATION_ID = "123456"`
+4. Run `sudo systemctl restart lakewatch`, or reboot.
+
+Keep the token private. It gives read access to your station's data.
+
+### Connecting an Ecowitt
+
+1. Set up the station with the Ecowitt app, following its instructions, and connect the gateway to your dad's Wi-Fi. The gateway only uses 2.4 GHz Wi-Fi, or you can plug it into the router with an Ethernet cable. The station and the Pi must be on the same home network.
+2. Find the Pi's network address. On the Pi, open Terminal and type `hostname -I`. The first number, something like `192.168.1.42`, is the address. It's a good idea to reserve that address for the Pi in the router's settings (often called "DHCP reservation") so it never changes.
+3. In the Ecowitt app, open the gateway's settings and find **Weather Services → Customized** (you can also reach it from the gateway's web page). Fill it in like this:
+   - Customized: **Enable**
+   - Protocol type: **Ecowitt**
+   - Server IP / Hostname: **the Pi's address from step 2**
+   - Path: **/data/report/**
+   - Port: **8081**
+   - Upload interval: **60** seconds
+4. Save. Within a minute or two, the weather screen's tags turn green and the corner says "Ecowitt station · live".
+
+To check the connection by hand, open `http://<the Pi's address>:8081` in a browser on a phone or computer on the same Wi-Fi. It should say "station receiver is running". In Terminal, `journalctl -u lakewatch -n 20` shows any problems.
+
+**Barometer (both brands):** unless Tempest's account link above provides it, the program converts the station's pressure to sea level using Hardy's elevation. If the reading is consistently a bit off from the National Weather Service's, set `STATION_ELEVATION_FT` in `lakewatch.py` to your property's elevation in feet.
+
+**Rain with an Ecowitt:** today, month and year totals come straight from the station. "Yesterday" starts showing station data after its first full day; until then it uses the Open-Meteo estimate.
+
+## Getting to the desktop
+
+On screen 2 (Past Week), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
+
+## Updating remotely
+
+The newest version of lakewatch.py lives at https://github.com/mdlong754/lakewatch. To update the display from anywhere:
+
+1. Upload the new lakewatch.py to the GitHub repo (Add file → Upload files, same file name).
+2. Open the Pi's remote shell at connect.raspberrypi.com.
+3. Run `~/lakewatch/update.sh`
+
+The script downloads the file, checks it for errors before using it, saves the old version, and reboots the Pi. To go back to the previous version, run `~/lakewatch/update.sh undo`.
+
+## Options
+
+All settings are at the top of `lakewatch.py`. Edit the file, then run `sudo systemctl restart lakewatch` (or just reboot).
+
+- `AUTO_CYCLE_SEC = 20` makes it flip to the next screen by itself every 20 seconds, like a slideshow. The default is 0, which means it only changes when tapped.
+- `RETURN_TO_DEFAULT_MIN` sets how many minutes after the last tap it goes back to the lake level screen. The default is 10; set it to 0 to stay put.
+- `WEATHER_LAT`, `WEATHER_LON` and `WEATHER_PLACE` set the weather screen's location. They're already set for Hardy.
+- `METAR_STATION` sets the airport for screen 7 (default `KROA`, Roanoke). Any US airport code with a weather station works, for example `KLYH` for Lynchburg.
+- `RADAR_LAT`, `RADAR_LON` and `RADAR_LABEL` set where the red dot goes on the radar map and what it's called. The map stays centered on the dot.
+- `RADAR_ZOOM` sets how much area the radar shows: 7 is a wide regional view, 8 (the default) covers about 300 miles across, and 10 is a close-up. The + / − buttons change it temporarily.
+- `TEMPEST_TOKEN` and `TEMPEST_STATION_ID` link a Tempest account (see above). `TEMPEST_UDP_PORT` (50222) is where the hub's readings arrive; leave it alone.
+- `STATION_PORT` (8081), `STATION_STALE_MIN` (10) and `STATION_ELEVATION_FT` control the Ecowitt connection and station settings for both brands (see above).
+- `CHECK_EVERY_MIN` sets how often it checks the site. The site only updates hourly, so 10 minutes is plenty.
+
+## Troubleshooting
+
+- **Screen shows dashes or "Display offline":** the Pi probably isn't on the internet. Check Wi-Fi.
+- **Water temp shows dashes or "No recent reading":** sml.today couldn't be reached or its sensor hasn't reported for 3 hours. Everything else keeps working.
+- **Tempest is set up but the weather screen still says "Open-Meteo estimates":** the hub's readings aren't reaching the Pi. Check that both are on the same Wi-Fi network (not a guest or IoT network). Linking the Tempest account (see above) works around this. `journalctl -u lakewatch -n 20` should show "Listening for a Tempest hub on port 50222".
+- **Weather screen shows dashes:** Open-Meteo couldn't be reached. The screen keeps the last good weather once it has some, and the lake screens aren't affected.
+- **Radar screen says "Radar unavailable" or the map is blank:** the radar and map come straight from the internet when the screen is shown. Check Wi-Fi, then flip away and back.
+- **Taps don't do anything, or land in the wrong place:** recheck the Touchscreen setting in Control Centre → Screens (step 3). A plugged-in keyboard also works: the left and right arrow keys flip screens.
+- **The display shows up tall instead of wide after a reboot:** redo step 3 and make sure you clicked OK to keep the change.
+- **Lightning-bolt icon or random restarts:** that's a power problem. Use the official 27W Pi 5 power supply.
+- **Changing Wi-Fi at your dad's house:** plug in a keyboard and press Alt+F4 to close the full-screen display. Then tap the Wi-Fi icon in the top-right corner, pick his network (an on-screen keyboard pops up for the password) and reboot.
+- **Check what the program is doing:** in Terminal, run `journalctl -u lakewatch -n 20`. Each line shows a reading it picked up, or the reason a check failed.
+- **The site changes its wording:** the program looks for "Effective MM/DD/YYYY at HH:MM" and "Current level is ... feet and rising/falling (at a rate of ... feet/hour)". If the site's author ever rewords that line, the screen will keep the last good reading until the program is updated.
+
+## Courtesy note
+
+smithmountainlakelevel.com is run by one person. This display checks the page 6 times an hour and downloads the three charts only when a new hourly reading comes out, which is about the same as one person checking the site through the day. Still, it would be a nice gesture to email him (SMLWatcher@nc.rr.com) to say thanks and mention what you built.
