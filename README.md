@@ -144,6 +144,17 @@ To check the connection by hand, open `http://<the Pi's address>:8081` in a brow
 
 **Rain with an Ecowitt:** today, month and year totals come straight from the station. "Yesterday" starts showing station data after its first full day; until then it uses the Open-Meteo estimate.
 
+## Phone app
+
+The Pi also serves a phone version on port 8090: lake level and charts, weather, radar, METAR/TAF and air traffic (with the same helicopter and military alerts), laid out for an iPhone.
+
+1. Set a PIN on the Pi (it is kept out of GitHub and survives updates):
+   `echo 'PHONE_PIN = "2580"' >> ~/lakewatch/local_settings.py` (use your own PIN), then `sudo systemctl restart lakewatch`
+2. On an iPhone on the same Wi-Fi, open Safari to `http://STBWeatherStation.local:8090` (use the Pi's name), and enter the PIN.
+3. Tap the Share button, then **Add to Home Screen**. It opens full screen with its own Lakewatch icon. Enter the PIN once more inside the app.
+
+Private settings such as `PHONE_PIN` and `TEMPEST_TOKEN` belong in `~/lakewatch/local_settings.py`, which update.sh never touches.
+
 ## Getting to the desktop
 
 On screen 2 (Past Week), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
