@@ -36,6 +36,9 @@ RADAR_LABEL = "STB"                                   # name shown next to the r
 TRAFFIC_LAT, TRAFFIC_LON = RADAR_LAT, RADAR_LON         # air traffic screen is centered on the house
 TRAFFIC_RANGE_NM = 10                                 # starting range for the air traffic screen (2.5, 5, 10, 25 or 50)
 TRAFFIC_MAX_NM = 50                                   # farthest aircraft fetched
+ALERT_RANGE_NM = 25            # pop-up on every screen when a helicopter or military aircraft is this close (0 = off)
+ALERT_HELICOPTERS = True
+ALERT_MILITARY = True
 LOCAL_ADSB_URL = ""            # optional: an ADS-B receiver on the Pi, e.g. "http://localhost/tar1090/data/aircraft.json"
 FULL_POND_FT = 795.00          # Smith Mountain Lake normal full pond (AEP)
 CHECK_EVERY_MIN = 10           # the site itself updates about once an hour
@@ -1772,7 +1775,7 @@ PAGE = r"""<!doctype html>
   #t-panel { position:absolute; left:68vw; right:7.2vw; top:2vh; bottom:6.5vh; display:flex; flex-direction:column;
     background:#0b131c; border:.2vh solid #2f5f8f; border-radius:1.2vh; overflow:hidden; color:#e8f0f8; }
   .tseg { display:flex; margin:1.2vh .7vw; border:.2vh solid #2f5f8f; border-radius:1vh; overflow:hidden; flex:none; }
-  .tseg button { flex:1 1 0; padding:1.1vh .2vw .9vh; background:transparent; color:#8fd0ff; font-size:1.65vh; font-weight:700; letter-spacing:0; line-height:1.1; }
+  .tseg button { flex:1 1 auto; padding:1.1vh .15vw .9vh; background:transparent; color:#8fd0ff; font-size:1.45vh; font-weight:700; letter-spacing:0; line-height:1.1; }
   .tseg button + button { border-left:.2vh solid #2f5f8f; }
   .tseg button small { display:block; font-size:1.6vh; font-weight:500; color:#9fb3c8; letter-spacing:0; margin-top:.2vh; }
   .tseg button.on { background:#2f6fb0; color:#fff; }
@@ -1910,6 +1913,25 @@ PAGE = r"""<!doctype html>
          display:flex; align-items:center; justify-content:center; opacity:.85; z-index:50; }
   .nav:active { background:var(--accent); }
   #prev { left:.8vw; } #next { right:.8vw; }
+  #alert-pop { position:fixed; left:50%; top:2.5vh; transform:translate(-50%,-160%); z-index:60; display:flex; align-items:center; gap:1.2vw;
+    min-width:44vw; max-width:70vw; padding:1.4vh 1.4vw; background:#c8102e; color:#fff; border:.35vh solid #fff; border-radius:1.6vh;
+    box-shadow:0 1vh 4vh rgba(0,0,0,.6); transition:transform .35s; }
+  #alert-pop.show { transform:translate(-50%,0); animation:appulse 1.6s infinite; }
+  @keyframes appulse { 0%,100% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 0 rgba(255,60,60,.7); }
+                       50% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 1.6vh rgba(255,60,60,0); } }
+  #ap-icon { width:10vh; height:10vh; flex:none; }
+  #ap-icon svg { width:100%; height:100%; }
+  #ap-icon .rotor { animation:rotorspin .45s linear infinite; }
+  .ap-text { flex:1; min-width:0; }
+  #ap-title { font-size:2.3vh; font-weight:800; letter-spacing:.14em; }
+  #ap-name { font-size:4vh; font-weight:800; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #ap-info { font-size:2.4vh; margin-top:.2vh; }
+  .ap-side { display:flex; flex-direction:column; align-items:flex-end; gap:.6vh; flex:none; }
+  #ap-x { width:5.5vh; height:5.5vh; line-height:5.5vh; text-align:center; font-size:3vh; border-radius:50%; background:rgba(0,0,0,.3); border:.2vh solid rgba(255,255,255,.7); }
+  #ap-more { font-size:1.8vh; font-weight:700; }
+  .ap-tap { font-size:1.6vh; letter-spacing:.12em; opacity:.85; }
+  .tseg button.flash { animation:tabflash 1s steps(2) infinite; }
+  @keyframes tabflash { 0% { background:#c8102e; color:#fff; } 100% { background:transparent; } }
   .dots { position:fixed; bottom:2.6vh; left:0; right:0; display:flex; justify-content:center; gap:1.4vw; z-index:50; pointer-events:none; }
   .dots span { width:1.6vh; height:1.6vh; border-radius:50%; background:#2d4f6e; }
   .dots span.on { background:var(--text); }
@@ -2062,6 +2084,8 @@ PAGE = r"""<!doctype html>
 <button class="nav" id="prev">&#8249;</button>
 <button class="nav" id="next">&#8250;</button>
 <div class="dots" id="dots"></div>
+<div id="alert-pop"><div id="ap-icon"></div><div class="ap-text"><div id="ap-title"></div><div id="ap-name"></div><div id="ap-info"></div></div>
+  <div class="ap-side"><div id="ap-x">&#10005;</div><div id="ap-more"></div><div class="ap-tap">TAP TO VIEW</div></div></div>
 <div class="foot" id="foot"><span id="status"></span></div>
 <div class="screen" id="s-traffic">
   <div id="t-map">
@@ -2097,6 +2121,7 @@ function show(i) {
   $('foot').style.display = idx === 0 ? '' : 'none';     // lake reading warnings belong to the level screen
   if (SCREENS[idx] === 'radar') startRadar(); else stopRadar();
   if (SCREENS[idx] === 'traffic') startTraffic(); else stopTraffic();
+  if (typeof checkAlerts === 'function' && $('alert-pop')) checkAlerts();
 }
 function loadCharts() {
   document.querySelectorAll('img[data-r]').forEach(img => img.src = chartUrl(img.dataset.r, version));
@@ -2498,8 +2523,18 @@ const getDetails = window.getDetails || (async a => (await fetch(
   `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&type=${encodeURIComponent(a.type || '')}&cat=${encodeURIComponent(a.cat || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
 var tRange = 10, tWx = false, tActive = false, tPoll = null, tTick = null;   // var: show() can run before this line
 var tData = null, tFetched = 0, tSel = null, tGeo = null, tDetails = {}, tFilter = 'all';
-const T_FILTERS = [['all', 'NEARBY'], ['commercial', 'COMMERCIAL'], ['private', 'PRIVATE'], ['military', 'MILITARY']];
-const tMatch = a => tFilter === 'all' || a.kind === tFilter;
+const isHeli = a => /helicopter/i.test((a.cat || '') + ' ' + (a.typeName || ''));
+const T_FILTERS = [['all', 'NEARBY'], ['commercial', 'COMMERCIAL'], ['private', 'PRIVATE'], ['military', 'MILITARY'], ['heli', 'HELO']];
+const T_FN = {all: () => true, commercial: a => a.kind === 'commercial', private: a => a.kind === 'private',
+              military: a => a.kind === 'military', heli: isHeli};
+const tMatch = a => T_FN[tFilter](a);
+// ---- helicopter / military alerts (every screen)
+const ALERT = {nm: __ALERTNM__, heli: __ALERTHELI__, mil: __ALERTMIL__};
+var tSeen = {};                                   // hex -> time it was acknowledged
+const alerting = a => ALERT.nm > 0 && a.alt !== 'ground' && a.alt != null && a.dist <= ALERT.nm &&
+                      ((ALERT.heli && isHeli(a)) || (ALERT.mil && a.kind === 'military'));
+const unseen = a => !(tSeen[a.hex] && Date.now() - tSeen[a.hex] < 3 * 3600e3);
+const markSeen = a => { tSeen[a.hex] = Date.now(); };
 if (T_RANGES.includes(TRAF.range)) tRange = TRAF.range;
 
 const ALT_STOPS = [[0, [255, 122, 26]], [2000, [255, 212, 0]], [5000, [95, 224, 95]], [12000, [38, 215, 232]],
@@ -2642,8 +2677,8 @@ function tRenderList() {
   const all = tData ? tData.aircraft.filter(a => a.dist <= tRange) : [];
   $('t-count').textContent = `${all.length} aircraft within ${tRange} NM`;
   $('t-seg').innerHTML = T_FILTERS.map(([k, label]) =>
-    `<button data-f="${k}" class="${k === tFilter ? 'on' : ''}">${label}<small>${tData ? all.filter(a => k === 'all' || a.kind === k).length : ''}</small></button>`).join('');
-  const list = all.filter(tMatch), what = {all: 'aircraft', commercial: 'commercial flights', private: 'private aircraft', military: 'military aircraft'}[tFilter];
+    `<button data-f="${k}" class="${k === tFilter ? 'on' : ''}${k !== 'all' && k !== tFilter && tAlertsFor(k).length ? ' flash' : ''}">${label}<small>${tData ? all.filter(T_FN[k]).length : ''}</small></button>`).join('');
+  const list = all.filter(tMatch), what = {all: 'aircraft', commercial: 'commercial flights', private: 'private aircraft', military: 'military aircraft', heli: 'helicopters'}[tFilter];
   const max = 9;
   $('t-rows').innerHTML = list.slice(0, max).map(a => `
     <div class="trow2${a.emergency ? ' em' : ''}${a.hex === tSel ? ' sel' : ''}" data-hex="${a.hex}">
@@ -2701,8 +2736,13 @@ function tRenderDetail() {
     </div>`;
   $('t-close').addEventListener('click', e => { e.stopPropagation(); tClose(); });
 }
+function tAlertsFor(k) {   // unacknowledged helicopters / military planes that belong under tab k
+  return (tData ? tData.aircraft : []).filter(a => alerting(a) && unseen(a) && T_FN[k](a) &&
+    ((k === 'heli' && isHeli(a)) || (k === 'military' && a.kind === 'military')));
+}
 async function tSelect(hex) {
   tSel = hex; touched();
+  const sa = tData && tData.aircraft.find(p => p.hex === hex); if (sa) markSeen(sa);
   $('t-panel').classList.add('detail');
   const a = tData.aircraft.find(p => p.hex === hex);
   if (!tDetails[hex]) {
@@ -2720,7 +2760,7 @@ async function tRefresh() {
     tData = await getTraffic(); tFetched = Date.now();
     $('t-msg').style.display = tData.error && !tData.aircraft.length ? 'block' : 'none';
   } catch (e) { $('t-msg').style.display = 'block'; }
-  tRenderList(); tDraw();
+  tRenderList(); tDraw(); checkAlerts();
 }
 function startTraffic() {
   if (tActive) return;
@@ -2749,13 +2789,48 @@ $('t-svg').addEventListener('click', e => {
 $('t-seg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   e.stopPropagation(); touched();
-  tFilter = b.dataset.f; tRenderList(); tDraw();
+  tFilter = b.dataset.f;
+  if (tFilter === 'heli' || tFilter === 'military') tAlertsFor(tFilter).forEach(markSeen);
+  tRenderList(); tDraw();
 });
 $('t-rows').addEventListener('click', e => {
   const r = e.target.closest('.trow2'); if (!r) return;
   e.stopPropagation(); tSelect(r.dataset.hex);
 });
 addEventListener('resize', () => { if (tActive) tLayout(); });
+
+function checkAlerts() {
+  const box = $('alert-pop');
+  const list = (tData ? tData.aircraft : []).filter(a => alerting(a) && unseen(a)).sort((x, y) => x.dist - y.dist);
+  if (SCREENS[idx] === 'traffic' || !list.length) { box.classList.remove('show'); box.dataset.hex = ''; return; }
+  const a = list[0], heli = isHeli(a), mil = a.kind === 'military';
+  box.dataset.hex = a.hex;
+  $('ap-icon').innerHTML = heli
+    ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})"><path d="${HELI_BODY}" fill="#fff" transform="scale(1.5)"/>` +
+      `<g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#fff"/></g></g></g></svg>`
+    : `<svg viewBox="-24 -24 48 48"><circle r="21" fill="none" stroke="#fff" stroke-width="3"/>` +
+      `<path d="M0,-17 L4,-5.5 L16.2,-5.3 L6.5,2 L10,13.8 L0,6.8 L-10,13.8 L-6.5,2 L-16.2,-5.3 L-4,-5.5 Z" fill="#fff"/></svg>`;
+  $('ap-title').textContent = (mil && heli ? 'MILITARY HELICOPTER' : heli ? 'HELICOPTER' : 'MILITARY AIRCRAFT') + ' NEARBY';
+  $('ap-name').textContent = [nameOf(a), (a.typeName || a.type || '').replace(/ helicopter$/i, '')].filter(Boolean).join(' \u00B7 ');
+  $('ap-info').textContent = `${nmTxt(a.dist)} NM ${cmp16(a.brg)} of ${TRAF.label} \u00B7 ${fmtAlt(a.alt)}${a.gs ? ' \u00B7 ' + Math.round(a.gs) + ' kt' : ''}`;
+  $('ap-more').textContent = list.length > 1 ? `+${list.length - 1} more` : '';
+  box.classList.add('show');
+}
+async function alertPoll() {   // keeps watching while other screens are showing
+  if (tActive || ALERT.nm <= 0) return;
+  try { tData = await getTraffic(); tFetched = Date.now(); } catch (e) { return; }
+  checkAlerts();
+}
+setInterval(alertPoll, 15000); setTimeout(alertPoll, 3000);
+$('alert-pop').addEventListener('click', e => {
+  e.stopPropagation(); touched();
+  const hex = $('alert-pop').dataset.hex, a = tData && tData.aircraft.find(p => p.hex === hex);
+  if (e.target.closest('#ap-x')) { if (a) markSeen(a); checkAlerts(); return; }
+  if (!a) return;
+  show(SCREENS.indexOf('traffic'));
+  if (tRange < a.dist) { tRange = T_RANGES.find(r => r >= a.dist) || 50; tLayout(); }
+  tSelect(hex);
+});
 
 setTimeout(() => location.reload(), 24 * 3600 * 1000);  // keep the browser fresh
 </script>
@@ -2784,6 +2859,9 @@ class Handler(BaseHTTPRequestHandler):
                         .replace("__RLAT__", str(RADAR_LAT)).replace("__RLON__", str(RADAR_LON))
                         .replace("__RLABEL__", RADAR_LABEL.replace("'", ""))
                         .replace("__TRANGE__", str(TRAFFIC_RANGE_NM))
+                        .replace("__ALERTNM__", str(ALERT_RANGE_NM))
+                        .replace("__ALERTHELI__", "true" if ALERT_HELICOPTERS else "false")
+                        .replace("__ALERTMIL__", "true" if ALERT_MILITARY else "false")
                         .replace("__TLAT__", str(TRAFFIC_LAT)).replace("__TLON__", str(TRAFFIC_LON)))
             self._send(200, "text/html; charset=utf-8", page.encode())
         elif path == "/api/status":
