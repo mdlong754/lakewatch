@@ -1104,6 +1104,11 @@ AIRCRAFT_TYPES = {
     "C17": "Boeing C-17 Globemaster III", "C5M": "Lockheed C-5 Galaxy", "K35R": "Boeing KC-135",
     "KC46": "Boeing KC-46", "F16": "F-16 Fighting Falcon", "F18S": "F/A-18 Super Hornet", "F35": "F-35 Lightning II",
     "T38": "Northrop T-38 Talon", "T6": "Beechcraft T-6 Texan II", "B52": "Boeing B-52",
+    "A306": "Airbus A300", "C177": "Cessna 177 Cardinal", "C180": "Cessna 180 Skywagon", "C185": "Cessna 185 Skywagon",
+    "T206": "Cessna T206 Turbo Stationair", "COL4": "Cessna 400 Corvalis", "PA22": "Piper Tri-Pacer", "PA23": "Piper Aztec",
+    "PA24": "Piper Comanche", "PA30": "Piper Twin Comanche", "PA31": "Piper Navajo", "BE23": "Beechcraft Musketeer",
+    "BE24": "Beechcraft Sierra", "BE76": "Beechcraft Duchess", "AA5": "Grumman Tiger", "RV6": "Van's RV-6",
+    "RV7": "Van's RV-7", "RV8": "Van's RV-8", "RV10": "Van's RV-10", "RV14": "Van's RV-14",
 }
 CATEGORY_WORDS = {"A1": "Light aircraft", "A2": "Small aircraft", "A3": "Airliner", "A4": "Large airliner",
                   "A5": "Heavy jet", "A6": "High performance", "A7": "Helicopter", "B1": "Glider",
@@ -1333,8 +1338,154 @@ def get_photo(hexid):
     return photo
 
 
-def get_aircraft_details(hexid, callsign, lat, lon):
-    return {"hex": hexid, "route": get_route(callsign, lat, lon), "photo": get_photo(hexid)}
+# ------------------------------------------------------- stock photo bank ---
+# When no photo of the exact aircraft exists, show a typical photo of its model.
+# The Pi builds this bank itself in the background: one freely licensed photo per
+# model, taken from the model's Wikipedia article (hosted on Wikimedia Commons),
+# saved in data/stock with the photographer and license for the credit line.
+
+STOCK_DIR = DATA_DIR / "stock"
+WIKI_API = "https://en.wikipedia.org/w/api.php"
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+STOCK_ARTICLES = {
+    # airliners and cargo
+    "A306": "Airbus A300", "A319": "Airbus A319", "A320": "Airbus A320 family", "A321": "Airbus A321",
+    "A20N": "Airbus A320neo family", "A21N": "Airbus A321neo", "A332": "Airbus A330", "A333": "Airbus A330",
+    "A339": "Airbus A330neo", "A359": "Airbus A350", "A388": "Airbus A380", "BCS1": "Airbus A220", "BCS3": "Airbus A220",
+    "B712": "Boeing 717", "B737": "Boeing 737 Next Generation", "B738": "Boeing 737 Next Generation",
+    "B739": "Boeing 737 Next Generation", "B37M": "Boeing 737 MAX", "B38M": "Boeing 737 MAX", "B39M": "Boeing 737 MAX",
+    "B752": "Boeing 757", "B753": "Boeing 757", "B762": "Boeing 767", "B763": "Boeing 767", "B764": "Boeing 767",
+    "B744": "Boeing 747-400", "B748": "Boeing 747-8", "B772": "Boeing 777", "B77W": "Boeing 777", "B77L": "Boeing 777",
+    "B788": "Boeing 787 Dreamliner", "B789": "Boeing 787 Dreamliner", "B78X": "Boeing 787 Dreamliner",
+    "MD11": "McDonnell Douglas MD-11", "CRJ2": "Bombardier CRJ100/200", "CRJ7": "Bombardier CRJ700 series",
+    "CRJ9": "Bombardier CRJ700 series", "CRJX": "Bombardier CRJ700 series", "E135": "Embraer ERJ family",
+    "E145": "Embraer ERJ family", "E170": "Embraer E-Jet family", "E75L": "Embraer E-Jet family",
+    "E75S": "Embraer E-Jet family", "E190": "Embraer E-Jet family", "E195": "Embraer E-Jet family",
+    "E290": "Embraer E-Jet E2 family", "DH8D": "De Havilland Canada Dash 8", "AT76": "ATR 72", "AT75": "ATR 72",
+    # small planes
+    "C150": "Cessna 150", "C152": "Cessna 152", "C172": "Cessna 172", "C177": "Cessna 177 Cardinal",
+    "C180": "Cessna 180 Skywagon", "C182": "Cessna 182 Skylane", "C185": "Cessna 185 Skywagon",
+    "C206": "Cessna 206", "T206": "Cessna 206", "C208": "Cessna 208 Caravan", "C210": "Cessna 210 Centurion",
+    "C310": "Cessna 310", "C340": "Cessna 340", "C414": "Cessna 414", "C421": "Cessna 421", "COL4": "Cessna 400",
+    "PA18": "Piper PA-18 Super Cub", "J3": "Piper J-3 Cub", "PA22": "Piper PA-22 Tri-Pacer", "PA23": "Piper PA-23",
+    "PA24": "Piper PA-24 Comanche", "PA28": "Piper PA-28 Cherokee", "P28A": "Piper PA-28 Cherokee",
+    "P28B": "Piper PA-28 Cherokee", "P28R": "Piper PA-28R Cherokee Arrow", "PA30": "Piper PA-30 Twin Comanche",
+    "PA31": "Piper PA-31 Navajo", "PA32": "Piper PA-32", "PA34": "Piper PA-34 Seneca", "PA44": "Piper PA-44 Seminole",
+    "PA46": "Piper PA-46", "P46T": "Piper PA-46", "SR20": "Cirrus SR20", "SR22": "Cirrus SR22", "S22T": "Cirrus SR22",
+    "SF50": "Cirrus Vision SF50", "BE23": "Beechcraft Musketeer", "BE24": "Beechcraft Musketeer",
+    "BE33": "Beechcraft Bonanza", "BE35": "Beechcraft Bonanza", "BE36": "Beechcraft Bonanza",
+    "BE55": "Beechcraft Baron", "BE58": "Beechcraft Baron", "BE76": "Beechcraft Duchess",
+    "BE9L": "Beechcraft King Air", "BE20": "Beechcraft Super King Air", "B350": "Beechcraft Super King Air",
+    "M20P": "Mooney M20", "M20T": "Mooney M20", "DA40": "Diamond DA40 Diamond Star", "DA42": "Diamond DA42 Twin Star",
+    "DA62": "Diamond DA62", "AA5": "Grumman American AA-5", "RV6": "Van's Aircraft RV-6", "RV7": "Van's Aircraft RV-7",
+    "RV8": "Van's Aircraft RV-8", "RV10": "Van's Aircraft RV-10", "RV14": "Van's Aircraft RV-14",
+    "TBM7": "Daher TBM", "TBM8": "Daher TBM", "TBM9": "Daher TBM", "PC12": "Pilatus PC-12",
+    # business jets
+    "PC24": "Pilatus PC-24", "C510": "Cessna Citation Mustang", "C525": "Cessna CitationJet/M2",
+    "C25A": "Cessna CitationJet/M2", "C25B": "Cessna CitationJet/M2", "C25C": "Cessna CitationJet/M2",
+    "C560": "Cessna Citation V", "C56X": "Cessna Citation Excel", "C680": "Cessna Citation Sovereign",
+    "C68A": "Cessna Citation Latitude", "C700": "Cessna Citation Longitude", "C750": "Cessna Citation X",
+    "E50P": "Embraer Phenom 100", "E55P": "Embraer Phenom 300", "E545": "Embraer Legacy 450 and Praetor 500",
+    "E550": "Embraer Legacy 500 and Praetor 600", "CL30": "Bombardier Challenger 300",
+    "CL35": "Bombardier Challenger 300", "CL60": "Bombardier Challenger 600 series",
+    "GLEX": "Bombardier Global Express", "GL5T": "Bombardier Global Express", "GL7T": "Bombardier Global 7500",
+    "LJ35": "Learjet 35", "LJ45": "Learjet 45", "LJ60": "Learjet 60", "LJ75": "Learjet 70/75",
+    "GLF4": "Gulfstream IV", "GLF5": "Gulfstream V", "GLF6": "Gulfstream G650", "G280": "Gulfstream G280",
+    "FA50": "Dassault Falcon 50", "FA7X": "Dassault Falcon 7X", "F900": "Dassault Falcon 900",
+    "F2TH": "Dassault Falcon 2000", "HDJT": "Honda HA-420 HondaJet", "H25B": "Hawker 800", "BE40": "Hawker 400",
+    # helicopters
+    "EC30": "Eurocopter EC130", "EC35": "Eurocopter EC135", "EC45": "Eurocopter EC145",
+    "AS50": "Eurocopter AS350 Écureuil", "B06": "Bell 206", "B407": "Bell 407", "B429": "Bell 429 GlobalRanger",
+    "R22": "Robinson R22", "R44": "Robinson R44", "R66": "Robinson R66", "S76": "Sikorsky S-76",
+    "H60": "Sikorsky UH-60 Black Hawk", "A139": "AgustaWestland AW139",
+    # military
+    "C130": "Lockheed C-130 Hercules", "C30J": "Lockheed Martin C-130J Super Hercules",
+    "C17": "Boeing C-17 Globemaster III", "C5M": "Lockheed C-5 Galaxy", "K35R": "Boeing KC-135 Stratotanker",
+    "KC46": "Boeing KC-46 Pegasus", "F16": "General Dynamics F-16 Fighting Falcon",
+    "F18S": "Boeing F/A-18E/F Super Hornet", "F35": "Lockheed Martin F-35 Lightning II", "T38": "Northrop T-38 Talon",
+    "T6": "Beechcraft T-6 Texan II", "B52": "Boeing B-52 Stratofortress",
+}
+_stock_lock = threading.Lock()
+
+
+def _strip_html(t):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t or "")).strip()
+
+
+def _stock_name(title):
+    return re.sub(r"[^A-Za-z0-9]+", "_", title).strip("_")
+
+
+def fetch_stock(title):
+    """Download the lead photo of a Wikipedia article plus its credit. Returns the saved record or None."""
+    q = urllib.parse.urlencode({"action": "query", "format": "json", "redirects": 1, "prop": "pageimages",
+                                "piprop": "thumbnail|name", "pithumbsize": 800, "titles": title})
+    pages = json.loads(http(f"{WIKI_API}?{q}", timeout=10)).get("query", {}).get("pages", {})
+    page = next(iter(pages.values()), {})
+    thumb, fname = (page.get("thumbnail") or {}).get("source"), page.get("pageimage")
+    if not thumb or not fname:
+        return None
+    # credit from Wikimedia Commons; files that exist only on Wikipedia are not freely licensed, so skip those
+    q = urllib.parse.urlencode({"action": "query", "format": "json", "prop": "imageinfo",
+                                "iiprop": "extmetadata", "titles": "File:" + fname})
+    pages = json.loads(http(f"{COMMONS_API}?{q}", timeout=10)).get("query", {}).get("pages", {})
+    info = (next(iter(pages.values()), {}).get("imageinfo") or [{}])[0].get("extmetadata") or {}
+    lic = _strip_html((info.get("LicenseShortName") or {}).get("value"))
+    if not lic or re.search(r"fair use|non-free", lic, re.I):
+        return None
+    artist = _strip_html((info.get("Artist") or {}).get("value"))[:80]
+    img = http(thumb, timeout=20)
+    ext = ".png" if img[:4] == b"\x89PNG" else ".jpg"
+    name = _stock_name(title)
+    STOCK_DIR.mkdir(exist_ok=True)
+    (STOCK_DIR / (name + ext)).write_bytes(img)
+    rec = {"file": name + ext, "by": artist, "license": lic, "title": title}
+    (STOCK_DIR / (name + ".json")).write_text(json.dumps(rec))
+    return rec
+
+
+def stock_record(title, fetch=True):
+    name = _stock_name(title)
+    meta, fail = STOCK_DIR / (name + ".json"), STOCK_DIR / (name + ".none")
+    if meta.exists():
+        return json.loads(meta.read_text())
+    if not fetch or (fail.exists() and time.time() - fail.stat().st_mtime < 7 * 86400):
+        return None
+    with _stock_lock:
+        if meta.exists():
+            return json.loads(meta.read_text())
+        try:
+            rec = fetch_stock(title)
+        except Exception as e:
+            print(f"stock photo for {title}: {e}", flush=True)
+            return None              # network trouble: try again later
+        if not rec:
+            STOCK_DIR.mkdir(exist_ok=True)
+            fail.write_text("no free photo")
+        return rec
+
+
+def stock_photo(typ):
+    title = STOCK_ARTICLES.get((typ or "").upper())
+    rec = stock_record(title) if title else None
+    if not rec:
+        return None
+    return {"src": "/stock/" + rec["file"], "by": rec["by"], "site": "Wikimedia Commons",
+            "license": rec["license"], "stock": True}
+
+
+def stock_prefetch_loop():
+    """Fill the bank quietly in the background, one model every few seconds."""
+    time.sleep(60)
+    for title in sorted(set(STOCK_ARTICLES.values())):
+        if not (STOCK_DIR / (_stock_name(title) + ".json")).exists():
+            stock_record(title)
+            time.sleep(3)
+
+
+def get_aircraft_details(hexid, callsign, lat, lon, typ=""):
+    photo = get_photo(hexid) or stock_photo(typ)
+    return {"hex": hexid, "route": get_route(callsign, lat, lon), "photo": photo}
 
 
 def update_once():
@@ -1586,7 +1737,9 @@ PAGE = r"""<!doctype html>
   .dphoto { position:relative; width:100%; aspect-ratio:16/10; background:#111c27; flex:none; overflow:hidden; }
   .dphoto img { width:100%; height:100%; object-fit:cover; display:block; }
   .dphoto .none { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#56708a; font-size:2vh; gap:1vh; }
-  .dphoto.bad img, .dphoto.bad .credit { display:none; }
+  .dphoto.bad img, .dphoto.bad .credit, .dphoto.bad .typical { display:none; }
+  .dphoto .typical { position:absolute; left:.8vw; bottom:5.2vh; padding:.4vh .7vw; border-radius:.6vh; font-size:1.6vh; font-weight:700;
+    letter-spacing:.1em; background:rgba(0,0,0,.7); color:#ffd84a; border:.15vh solid rgba(255,216,74,.6); }
   .dphoto.bad::after { content:'Photo could not load'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#56708a; font-size:2vh; }
   .dphoto .credit { position:absolute; left:0; right:0; bottom:0; padding:.4vh .7vw; font-size:1.4vh; color:#dde; background:linear-gradient(transparent,rgba(0,0,0,.75)); }
   .dclose { position:absolute; right:.8vw; top:1vh; width:6vh; height:6vh; border-radius:50%; background:rgba(0,0,0,.65);
@@ -2282,7 +2435,7 @@ const AIRPORTS = [['KROA', 37.3255, -79.9754], ['W91', 37.1086, -79.5925], ['KLY
                   ['W90', 36.9862, -79.7465], ['KMTV', 36.6303, -80.0184], ['KBCB', 37.2076, -80.4078]];
 const getTraffic = window.getTraffic || (async () => (await fetch('/api/traffic', {cache: 'no-store'})).json());
 const getDetails = window.getDetails || (async a => (await fetch(
-  `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
+  `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&type=${encodeURIComponent(a.type || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
 var tRange = 10, tWx = false, tActive = false, tPoll = null, tTick = null;   // var: show() can run before this line
 var tData = null, tFetched = 0, tSel = null, tGeo = null, tDetails = {}, tFilter = 'all';
 const T_FILTERS = [['all', 'NEARBY'], ['commercial', 'COMMERCIAL'], ['private', 'PRIVATE'], ['military', 'MILITARY']];
@@ -2466,7 +2619,7 @@ function tRenderDetail() {
   const ap = (x, cls) => `<div class="ap ${cls}"><b>${esc(x.iata || x.icao)}</b><span>${esc(x.city || x.name)}</span></div>`;
   const vr = p.vr == null ? '---' : Math.abs(p.vr) < 100 ? 'Level' : `${p.vr > 0 ? '▲' : '▼'} ${Math.abs(Math.round(p.vr / 10) * 10).toLocaleString()}<i>fpm</i>`;
   $('t-detail').innerHTML = `
-    <div class="dphoto">${ph ? `<img src="${esc(ph.src)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('bad')"><div class="credit">Photo: ${ph.by ? '© ' + esc(ph.by) + ' / ' : ''}${esc(ph.site || 'Planespotters.net')}</div>`
+    <div class="dphoto">${ph ? `<img src="${esc(ph.src)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('bad')"><div class="credit">${ph.stock ? '' : 'Photo: '}${ph.by ? '© ' + esc(ph.by) + ' / ' : ''}${esc(ph.site || 'Planespotters.net')}${ph.license ? ' · ' + esc(ph.license) : ''}</div>${ph.stock ? '<div class="typical">TYPICAL ' + esc(p.type) + ' · NOT THIS PLANE</div>' : ''}`
       : `<div class="none"><svg viewBox="-20 -20 40 40" width="70"><path d="${PLANE}" fill="#2a3e52"/></svg>${'loading' in d ? 'Looking for a photo…' : 'No photo available'}</div>`}
       <div class="dclose" id="t-close">✕</div></div>
     <div class="dbody">
@@ -2592,16 +2745,20 @@ class Handler(BaseHTTPRequestHandler):
                 lat = lon = 0
             hexid = re.sub(r"[^0-9a-f]", "", g("hex").lower())[:6]
             cs = re.sub(r"[^0-9A-Za-z]", "", g("cs"))[:8]
-            self._send(200, "application/json", json.dumps(get_aircraft_details(hexid, cs, lat, lon)).encode())
+            typ = re.sub(r"[^0-9A-Za-z]", "", g("type"))[:5]
+            self._send(200, "application/json", json.dumps(get_aircraft_details(hexid, cs, lat, lon, typ)).encode())
+        elif re.fullmatch(r"/stock/[A-Za-z0-9_]+\.(jpg|png)", path) and (STOCK_DIR / path[7:]).exists():
+            self._send(200, "image/png" if path.endswith(".png") else "image/jpeg", (STOCK_DIR / path[7:]).read_bytes(),
+                       cache="max-age=604800")
         elif m and chart_file(m.group(1)).exists():
             self._send(200, "image/gif", chart_file(m.group(1)).read_bytes())
         else:
             self._send(404, "text/plain", b"not found")
 
-    def _send(self, code, ctype, body):
+    def _send(self, code, ctype, body, cache="no-store"):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -2619,6 +2776,7 @@ def main():
             pass
     station_load()
     threading.Thread(target=updater_loop, daemon=True).start()
+    threading.Thread(target=stock_prefetch_loop, daemon=True).start()
     if STATION_PORT:
         try:
             st_srv = ThreadingHTTPServer(("0.0.0.0", STATION_PORT), StationHandler)
@@ -2639,5 +2797,23 @@ def main():
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 
 
+def stock_check():
+    """python3 lakewatch.py --stock  : build the stock photo bank now and report on each model."""
+    titles = sorted(set(STOCK_ARTICLES.values()))
+    ok = 0
+    for i, title in enumerate(titles, 1):
+        name = _stock_name(title)
+        (STOCK_DIR / (name + ".none")).unlink(missing_ok=True)
+        rec = stock_record(title)
+        ok += bool(rec)
+        print(f"{i:3}/{len(titles)}  {'OK  ' if rec else 'NONE'}  {title}" + (f"  ({rec['license']})" if rec else ""), flush=True)
+        time.sleep(0.5)
+    print(f"\n{ok} of {len(titles)} models have a stock photo.")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--stock" in sys.argv:
+        stock_check()
+    else:
+        main()
