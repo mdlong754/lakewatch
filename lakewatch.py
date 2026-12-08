@@ -2968,8 +2968,8 @@ PHONE_PAGE = r"""<!doctype html>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
                -webkit-text-size-adjust:100%; overscroll-behavior-y:none; }
-  header { position:sticky; top:0; z-index:20; padding:calc(var(--sat) + 10px) 18px 10px; background:rgba(11,23,36,.92);
-           backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); display:flex; align-items:baseline; justify-content:space-between; }
+  header { position:sticky; top:0; z-index:20; padding:calc(var(--sat) + 10px) 18px 10px; background:var(--bg);
+           border-bottom:1px solid #16293d; display:flex; align-items:baseline; justify-content:space-between; }
   header h1 { margin:0; font-size:28px; font-weight:800; letter-spacing:-.01em; }
   header #upd { font-size:12px; color:var(--dim); }
   main { padding:4px 14px calc(var(--sab) + 92px); }
@@ -3073,8 +3073,8 @@ PHONE_PAGE = r"""<!doctype html>
   #alert .t div:nth-child(3) { font-size:13px; }
   #alert .ax { width:32px; height:32px; border-radius:50%; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.7); text-align:center; line-height:30px; flex:none; }
   /* tab bar */
-  nav { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; background:rgba(11,23,36,.94); backdrop-filter:blur(14px);
-        -webkit-backdrop-filter:blur(14px); border-top:1px solid var(--line); padding:6px 4px calc(var(--sab) + 6px); }
+  nav { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; background:#0b1724;
+        border-top:1px solid var(--line); padding:6px 4px calc(var(--sab) + 6px); }
   nav button { flex:1; border:0; background:transparent; color:#7f93a8; font:inherit; font-size:10.5px; font-weight:600; display:flex;
                flex-direction:column; align-items:center; gap:3px; padding:4px 0; position:relative; }
   nav button svg { width:26px; height:26px; }
