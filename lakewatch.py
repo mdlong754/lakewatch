@@ -3029,7 +3029,7 @@ PHONE_PAGE = r"""<!doctype html>
   .taf .td { font-size:13px; color:var(--dim); margin-top:2px; }
   /* traffic */
   .tmap { position:relative; width:100%; aspect-ratio:1/1; border-radius:16px; overflow:hidden; background:#0a1016; }
-  .tmap .layer img { filter:brightness(.5) saturate(.75); }
+  .tmap .dim { background:rgba(4,8,12,.5); }
   .tmap svg { position:absolute; inset:0; width:100%; height:100%; }
   .tmap text { font-family:inherit; paint-order:stroke; stroke:#000; stroke-width:3px; stroke-linejoin:round; }
   .rotor { animation:spin .45s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
@@ -3160,7 +3160,7 @@ PHONE_PAGE = r"""<!doctype html>
   </section>
 
   <section class="pane" id="p-traffic">
-    <div class="tmap" id="tmap"><div class="layer" id="t-base"></div><div class="layer" id="t-wx" style="opacity:.55"></div><svg id="t-svg"></svg>
+    <div class="tmap" id="tmap"><div class="layer" id="t-base"></div><div class="layer dim"></div><div class="layer" id="t-wx" style="opacity:.55"></div><svg id="t-svg"></svg>
       <div class="maptag" id="t-count">--</div></div>
     <div class="ranges" id="t-range"></div>
     <div class="seg" id="t-seg"></div>
