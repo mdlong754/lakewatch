@@ -2972,6 +2972,8 @@ PHONE_PAGE = r"""<!doctype html>
                -webkit-text-size-adjust:100%; overscroll-behavior-y:none; }
   header { position:relative; z-index:20; padding:calc(var(--sat) + 14px) 18px 10px; background:var(--bg);
            border-bottom:1px solid #16293d; display:flex; align-items:baseline; justify-content:space-between; }
+  /* iOS lays a blur band across the top of Home Screen apps; keep the title below it */
+  @media (display-mode: standalone) { header { padding-top:calc(var(--sat) + 58px); } }
   header h1 { margin:0; font-size:28px; font-weight:800; letter-spacing:-.01em; }
   header #upd { font-size:12px; color:var(--dim); }
   main { padding:4px 14px calc(var(--sab) + 92px); }
