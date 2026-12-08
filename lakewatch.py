@@ -38,7 +38,7 @@ RADAR_ZOOM = 8                                        # radar screen zoom: 7 = w
 RADAR_LAT, RADAR_LON = 37.19986, -79.77435            # radar map is centered on the red dot here
 RADAR_LABEL = "STB"                                   # name shown next to the red dot
 TRAFFIC_LAT, TRAFFIC_LON = RADAR_LAT, RADAR_LON         # air traffic screen is centered on the house
-TRAFFIC_RANGE_NM = 10                                 # starting range for the air traffic screen (2.5, 5, 10, 25 or 50)
+TRAFFIC_RANGE_NM = 25                                 # starting range for the air traffic screen (2.5, 5, 10, 25 or 50)
 TRAFFIC_MAX_NM = 50                                   # farthest aircraft fetched
 ALERT_RANGE_NM = 50            # pop-up on every screen when a helicopter or military aircraft is this close (0 = off)
 ALERT_HELICOPTERS = True
@@ -1845,7 +1845,8 @@ PAGE = r"""<!doctype html>
   #radar-map .frame.on { opacity:.85; }
   /* turn the green topo map light gray so the radar colors stand out (blend layers work on iPhone too) */
   .r-gray { background:#808080; mix-blend-mode:saturation; }
-  .r-wash { background:rgba(255,255,255,.22); }
+  .r-inv { background:#fff; mix-blend-mode:difference; }      /* light map -> dark map */
+  .r-wash { background:rgba(12,22,34,.38); }
   .rmark { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:2.2vh; height:2.2vh;
            border-radius:50%; background:#ff4d4d; border:.4vh solid #fff; box-shadow:0 0 1.2vh rgba(0,0,0,.8); }
   .rmark-label { position:absolute; left:calc(50% + 2vh); top:50%; transform:translateY(-50%); font-size:2.6vh; font-weight:700;
@@ -2057,7 +2058,7 @@ PAGE = r"""<!doctype html>
 <div class="screen" id="s-radar">
   <div id="radar-map">
     <div class="layer" id="r-base"></div>
-    <div class="layer r-gray"></div><div class="layer r-wash"></div>
+    <div class="layer r-gray"></div><div class="layer r-inv"></div><div class="layer r-wash"></div>
     <div id="r-frames"></div>
     <div class="rmark"></div><div class="rmark-label" id="r-place"></div>
   </div>
@@ -2995,13 +2996,13 @@ PHONE_PAGE = r"""<!doctype html>
   .src.station { background:#1f6f43; color:#d8ffe8; } .src.model { background:#5a4a12; color:#ffe9a8; }
   .compass { width:58px; height:58px; float:right; }
   /* radar */
-  .mapbox { position:relative; width:100%; aspect-ratio:1/1.1; border-radius:16px; overflow:hidden; background:#cfd8df; }
+  .mapbox { position:relative; width:100%; aspect-ratio:1/1.1; border-radius:16px; overflow:hidden; background:#1a2430; }
   .mapbox .layer { position:absolute; inset:0; }
   .mapbox img { position:absolute; pointer-events:none; user-select:none; -webkit-user-drag:none; }
   .frame { opacity:0; transition:opacity .25s; } .frame.on { opacity:.85; }
-  .r-gray { background:#808080; mix-blend-mode:saturation; } .r-wash { background:rgba(255,255,255,.22); }
+  .r-gray { background:#808080; mix-blend-mode:saturation; } .r-inv { background:#fff; mix-blend-mode:difference; } .r-wash { background:rgba(12,22,34,.38); }
   .pin { position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px; border-radius:50%; background:#ff3b30; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
-  .pinlbl { position:absolute; left:calc(50% + 12px); top:calc(50% - 9px); font-weight:800; font-size:14px; color:#111; text-shadow:0 0 3px #fff, 0 0 3px #fff; }
+  .pinlbl { position:absolute; left:calc(50% + 12px); top:calc(50% - 9px); font-weight:800; font-size:14px; color:#fff; text-shadow:0 0 3px #000, 0 0 3px #000; }
   .mapctl { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; }
   .mapctl button { width:40px; height:40px; border:0; background:rgba(11,23,36,.85); color:#fff; font-size:24px; }
   .mapctl button + button { border-top:1px solid var(--line); }
@@ -3125,7 +3126,7 @@ PHONE_PAGE = r"""<!doctype html>
 
   <section class="pane" id="p-radar">
     <div class="mapbox" id="rmap">
-      <div class="layer" id="r-base"></div><div class="layer r-gray"></div><div class="layer r-wash"></div><div class="layer" id="r-frames"></div>
+      <div class="layer" id="r-base"></div><div class="layer r-gray"></div><div class="layer r-inv"></div><div class="layer r-wash"></div><div class="layer" id="r-frames"></div>
       <div class="pin"></div><div class="pinlbl" id="r-lbl"></div>
       <div class="maptag" id="r-time">Radar</div>
       <div class="mapctl"><button id="r-in">+</button><button id="r-out">&minus;</button></div>
