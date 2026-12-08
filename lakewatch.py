@@ -3563,6 +3563,9 @@ def phone_token():
     return hmac.new(_phone_secret().encode(), ("pin:" + PHONE_PIN).encode(), hashlib.sha256).hexdigest()
 
 
+_pin_fails = []      # times of recent wrong PINs (shared by everyone, so guessing from many devices doesn't help)
+
+
 class PhoneHandler(Handler):
     OPEN = {"/manifest.json", "/icon-180.png", "/icon-512.png", "/login"}
 
@@ -3609,12 +3612,19 @@ class PhoneHandler(Handler):
             return self._send(404, "text/plain", b"not found")
         n = min(int(self.headers.get("Content-Length") or 0), 1000)
         pin = (urllib.parse.parse_qs(self.rfile.read(n).decode(errors="ignore")).get("pin") or [""])[0].strip()
+        now = time.time()
+        _pin_fails[:] = [t for t in _pin_fails if now - t < 900]
+        if len(_pin_fails) >= 10:
+            print("phone app: too many wrong PINs, locked for 15 minutes", flush=True)
+            return self._send(429, "text/html; charset=utf-8",
+                              LOGIN_PAGE.replace("__MSG__", "Too many tries. Wait 15 minutes.").encode())
         if PHONE_PIN and hmac.compare_digest(pin, PHONE_PIN):
             self.send_response(303)
             self.send_header("Set-Cookie", f"lw={phone_token()}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax")
             self.send_header("Location", "/")
             self.end_headers()
         else:
+            _pin_fails.append(now)
             time.sleep(1.5)            # slow down guessing
             self._send(200, "text/html; charset=utf-8", LOGIN_PAGE.replace("__MSG__", "Wrong PIN").encode())
 
