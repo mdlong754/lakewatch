@@ -50,7 +50,7 @@ TEMPEST_MULTICAST_GROUP = ""   # leave blank unless a Tempest hub is found to se
 TEMPEST_TOKEN = ""             # optional: Tempest personal access token, for official rain totals and a cloud backup
 TEMPEST_STATION_ID = ""        # optional: the Tempest station ID number that goes with the token
 DATA_DIR = Path(__file__).resolve().parent / "data"
-USER_AGENT = "SML-home-display/1.1 (personal lake level screen)"
+USER_AGENT = "Lakewatch/1.2 (+https://github.com/mdlong754/lakewatch)"   # Planespotters requires a contact URL here
 # -----------------------------------------------------------------------------
 
 PERIOD_URL = SITE + "/Scripts/SMLLevelWeb.exe/period"
