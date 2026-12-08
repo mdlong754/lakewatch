@@ -1850,6 +1850,8 @@ PAGE = r"""<!doctype html>
   .fb-roads { filter:grayscale(1) invert(1); opacity:.45; }
   .fb-lines.fbk { filter:grayscale(1) invert(1); opacity:.55; }
   .fb-labels.fbk { filter:grayscale(1) invert(1); opacity:.9; }
+  .fb-city { position:absolute; transform:translate(-50%,-50%); font:bold 19.8px Arial, Helvetica, sans-serif; color:#ecf1f6; white-space:nowrap;
+             text-shadow:0 0 2px #181c21, 0 0 2px #181c21, 0 0 3px #181c21; pointer-events:none; }
   .rmark { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:2.2vh; height:2.2vh;
            border-radius:50%; background:#ff4d4d; border:.4vh solid #fff; box-shadow:0 0 1.2vh rgba(0,0,0,.8); }
   .rmark-label { position:absolute; left:calc(50% + 2vh); top:50%; transform:translateY(-50%); font-size:2.6vh; font-weight:700;
@@ -2368,8 +2370,9 @@ function fillTiles(el, urlFor, fbFor) {
 const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
 const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
 const CITY_MIN_POP = 95000;          // Roanoke-size and larger, plus a few regional cities:
-const CITY_FILTER = `POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
-                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')`;
+const CITY_FILTER = `(POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
+                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')) AND PLACE_NAME <> 'Lexington-Fayette'`;
+const EXTRA_CITIES = [['Lexington', 38.0406, -84.5037]];   // drawn here so the label reads "Lexington", not "Lexington-Fayette"
 const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
 const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
 const MAP_STYLE = {
@@ -2386,6 +2389,7 @@ const MAP_STYLE = {
               symbol: {type: 'esriTS', color: [236, 241, 246, 255], haloColor: [24, 28, 33, 255], haloSize: 1.6,
                        font: {family: 'Arial', size: 11, weight: 'bold'}}}]}})],
 };
+const merc = (lat, lon) => [lon * 20037508.34 / 180, Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137];
 function nmBox(lat, lon, res, W, H) {
   const mx = lon * 20037508.34 / 180, my = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
   return [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
@@ -2406,7 +2410,13 @@ function flatLayers(lat, lon, res, W, H, k) {
              nmUrl(gov, box, W, H, k, 'layers=show:21,22')) +
          img('fb-roads', nmUrl(trn, box, W, H, k, 'layers=show:8,9,29,30')) +
          img('fb-labels', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.cities)),
-             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: CITY_FILTER})));
+             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: CITY_FILTER}))) +
+         EXTRA_CITIES.map(([name, la, lo]) => {
+           const [cx, cy] = merc(lat, lon), [px, py] = merc(la, lo);
+           const x = W / 2 + (px - cx) / res, y = H / 2 - (py - cy) / res;
+           return x < -100 || y < -30 || x > W + 100 || y > H + 30 ? '' :
+             `<div class="fb-city" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${name}</div>`;
+         }).join('');
 }
 function drawBase() {
   const el = $('r-base'), W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight;
@@ -3061,6 +3071,8 @@ PHONE_PAGE = r"""<!doctype html>
   .fb-roads { filter:grayscale(1) invert(1); opacity:.45; }
   .fb-lines.fbk { filter:grayscale(1) invert(1); opacity:.55; }
   .fb-labels.fbk { filter:grayscale(1) invert(1); opacity:.9; }
+  .fb-city { position:absolute; transform:translate(-50%,-50%); font:bold 19.8px Arial, Helvetica, sans-serif; color:#ecf1f6; white-space:nowrap;
+             text-shadow:0 0 2px #181c21, 0 0 2px #181c21, 0 0 3px #181c21; pointer-events:none; }
   .pin { position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px; border-radius:50%; background:#ff3b30; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
   .pinlbl { position:absolute; left:calc(50% + 12px); top:calc(50% - 9px); font-weight:800; font-size:14px; color:#fff; text-shadow:0 0 3px #000, 0 0 3px #000; }
   .mapctl { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; }
@@ -3393,8 +3405,9 @@ const IEM = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-90
 const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
 const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
 const CITY_MIN_POP = 95000;          // Roanoke-size and larger, plus a few regional cities:
-const CITY_FILTER = `POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
-                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')`;
+const CITY_FILTER = `(POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
+                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')) AND PLACE_NAME <> 'Lexington-Fayette'`;
+const EXTRA_CITIES = [['Lexington', 38.0406, -84.5037]];   // drawn here so the label reads "Lexington", not "Lexington-Fayette"
 const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
 const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
 const MAP_STYLE = {
@@ -3411,6 +3424,7 @@ const MAP_STYLE = {
               symbol: {type: 'esriTS', color: [236, 241, 246, 255], haloColor: [24, 28, 33, 255], haloSize: 1.6,
                        font: {family: 'Arial', size: 11, weight: 'bold'}}}]}})],
 };
+const merc = (lat, lon) => [lon * 20037508.34 / 180, Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137];
 function nmBox(lat, lon, res, W, H) {
   const mx = lon * 20037508.34 / 180, my = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
   return [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
@@ -3431,7 +3445,13 @@ function flatLayers(lat, lon, res, W, H, k) {
              nmUrl(gov, box, W, H, k, 'layers=show:21,22')) +
          img('fb-roads', nmUrl(trn, box, W, H, k, 'layers=show:8,9,29,30')) +
          img('fb-labels', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.cities)),
-             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: CITY_FILTER})));
+             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: CITY_FILTER}))) +
+         EXTRA_CITIES.map(([name, la, lo]) => {
+           const [cx, cy] = merc(lat, lon), [px, py] = merc(la, lo);
+           const x = W / 2 + (px - cx) / res, y = H / 2 - (py - cy) / res;
+           return x < -100 || y < -30 || x > W + 100 || y > H + 30 ? '' :
+             `<div class="fb-city" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${name}</div>`;
+         }).join('');
 }
 
 const imagery = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`;
@@ -4094,8 +4114,9 @@ def map_check():
                     "style": "esriSFSNull", "color": [0, 0, 0, 0], "outline": {"type": "esriSLS", "style": "esriSLSSolid",
                     "color": [178, 188, 200, 230], "width": 1.5}}}}})]),
         "cities": ("https://carto.nationalmap.gov/arcgis/rest/services/govunits/MapServer/export",
-                   [dyn(921, 24, {"definitionExpression": "POPULATION >= 95000 OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)"
-                                                           " OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')", "drawingInfo": {"renderer": {"type": "simple",
+                   [dyn(921, 24, {"definitionExpression": "(POPULATION >= 95000 OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)"
+                                                           " OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston'))"
+                                                           " AND PLACE_NAME <> 'Lexington-Fayette'", "drawingInfo": {"renderer": {"type": "simple",
                     "symbol": {"type": "esriSFS", "style": "esriSFSNull", "color": [0, 0, 0, 0], "outline": noline}},
                     "showLabels": True, "labelingInfo": [{"labelExpression": "[PLACE_NAME]", "useCodedValues": False,
                     "minScale": 0, "maxScale": 0, "labelPlacement": "esriServerPolygonPlacementAlwaysHorizontal",
