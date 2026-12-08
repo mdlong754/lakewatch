@@ -1847,10 +1847,9 @@ PAGE = r"""<!doctype html>
   /* turn the green topo map light gray so the radar colors stand out (blend layers work on iPhone too) */
   /* flat radar base map */
   .fbase { background:#2a3037; }
-  .fb-hydro img { filter:saturate(.45) brightness(.55); }
-  .fb-lines { filter:grayscale(1) invert(1); opacity:.5; }
-  .fb-roads { filter:grayscale(1) invert(1); opacity:.5; }
-  .fb-labels { filter:grayscale(1) invert(1); opacity:.9; }
+  .fb-roads { filter:grayscale(1) invert(1); opacity:.45; }
+  .fb-lines.fbk { filter:grayscale(1) invert(1); opacity:.55; }
+  .fb-labels.fbk { filter:grayscale(1) invert(1); opacity:.9; }
   .rmark { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:2.2vh; height:2.2vh;
            border-radius:50%; background:#ff4d4d; border:.4vh solid #fff; box-shadow:0 0 1.2vh rgba(0,0,0,.8); }
   .rmark-label { position:absolute; left:calc(50% + 2vh); top:50%; transform:translateY(-50%); font-size:2.6vh; font-weight:700;
@@ -2364,27 +2363,53 @@ function fillTiles(el, urlFor, fbFor) {
   }
   el.innerHTML = html;
 }
-// Flat radar base map: dark gray background + USGS water, state/county lines, highways and place names
-// (public-domain National Map layers, drawn without terrain shading)
+// Flat radar base map: dark gray background + major lakes and rivers, state lines, highways and
+// big-city names, drawn by USGS's public-domain National Map services in our own colors (no terrain).
 const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
-const hydroTile = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSHydroCached/MapServer/tile/${z}/${y}/${x}`;
-function nmExport(svc, layers, lat, lon, res, W, H, k) {
+const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
+const CITY_MIN_POP = 95000;          // Roanoke-size and larger
+const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
+const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
+const MAP_STYLE = {
+  water: [dyn(901, 10, {definitionExpression: 'AREASQKM >= 8', drawingInfo: {renderer: {type: 'simple',
+            symbol: {type: 'esriSFS', style: 'esriSFSSolid', color: [46, 84, 122, 255], outline: NOLINE}}}}),
+          dyn(902, 4, {definitionExpression: 'StreamOrde >= 7', drawingInfo: {renderer: {type: 'simple',
+            symbol: {type: 'esriSLS', style: 'esriSLSSolid', color: [56, 98, 140, 255], width: 1.6}}}})],
+  states: [dyn(911, 21, {drawingInfo: {renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull',
+            color: [0, 0, 0, 0], outline: {type: 'esriSLS', style: 'esriSLSSolid', color: [178, 188, 200, 230], width: 1.5}}}}})],
+  cities: [dyn(921, 24, {definitionExpression: `POPULATION >= ${CITY_MIN_POP}`, drawingInfo: {
+            renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull', color: [0, 0, 0, 0], outline: NOLINE}},
+            showLabels: true, labelingInfo: [{labelExpression: '[PLACE_NAME]', useCodedValues: false, minScale: 0, maxScale: 0,
+              labelPlacement: 'esriServerPolygonPlacementAlwaysHorizontal',
+              symbol: {type: 'esriTS', color: [236, 241, 246, 255], haloColor: [24, 28, 33, 255], haloSize: 1.6,
+                       font: {family: 'Arial', size: 11, weight: 'bold'}}}]}})],
+};
+function nmBox(lat, lon, res, W, H) {
   const mx = lon * 20037508.34 / 180, my = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
-  const bbox = [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
-  return `${NM_CARTO}${svc}/MapServer/export?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${Math.round(W * k)},${Math.round(H * k)}` +
-         `&dpi=${Math.round(96 * k * 1.35)}&format=png32&transparent=true&layers=show:${layers}&f=image`;
+  return [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
+}
+function nmUrl(base, box, W, H, k, extra) {
+  return `${base}?bbox=${box}&bboxSR=3857&imageSR=3857&size=${Math.round(W * k)},${Math.round(H * k)}` +
+         `&dpi=${Math.round(96 * k * 1.35)}&format=png32&transparent=true&f=image&${extra}`;
 }
 function flatLayers(lat, lon, res, W, H, k) {
-  const img = (cls, url) => `<img class="${cls}" src="${url}" style="left:0;top:0;width:${W}px;height:${H}px" alt="">`;
-  return img('fb-lines', nmExport('govunits', '21,22,23', lat, lon, res, W, H, k)) +
-         img('fb-roads', nmExport('transportation', '8,9,29,30', lat, lon, res, W, H, k)) +
-         img('fb-labels', nmExport('govunits', '1,2,4', lat, lon, res, W, H, k));
+  const box = nmBox(lat, lon, res, W, H), enc = x => encodeURIComponent(JSON.stringify(x));
+  const gov = NM_CARTO + 'govunits/MapServer/export', trn = NM_CARTO + 'transportation/MapServer/export';
+  // each layer has a plainer fallback in case the styled request is ever refused
+  const img = (cls, url, fb) => `<img class="${cls}" src="${url}"${fb ? ` data-fb="${fb}"` : ''}
+    onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';this.classList.add('fbk')}else{this.style.display='none'}"
+    style="left:0;top:0;width:${W}px;height:${H}px" alt="">`;
+  return img('fb-water', nmUrl(NM_HYDRO, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.water))) +
+         img('fb-lines', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.states)),
+             nmUrl(gov, box, W, H, k, 'layers=show:21,22')) +
+         img('fb-roads', nmUrl(trn, box, W, H, k, 'layers=show:8,9,29,30')) +
+         img('fb-labels', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.cities)),
+             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: `POPULATION >= ${CITY_MIN_POP}`})));
 }
 function drawBase() {
   const el = $('r-base'), W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight;
   const res = 156543.03392 / 2 ** rz / R_SCALE;
-  el.innerHTML = '<div class="layer fb-hydro" id="rb-hydro"></div>' + flatLayers(RADAR.lat, RADAR.lon, res, W, H, 1);
-  fillTiles($('rb-hydro'), hydroTile);
+  el.innerHTML = flatLayers(RADAR.lat, RADAR.lon, res, W, H, 1);
 }
 // NOAA MRMS composite: quality-controlled, so birds, insects and ground clutter are filtered out.
 // If an MRMS tile isn't available, that tile falls back to the raw NEXRAD mosaic.
@@ -3031,10 +3056,9 @@ PHONE_PAGE = r"""<!doctype html>
   .frame { opacity:0; transition:opacity .25s; } .frame.on { opacity:.85; }
   /* flat radar base map */
   .fbase { background:#2a3037; }
-  .fb-hydro img { filter:saturate(.45) brightness(.55); }
-  .fb-lines { filter:grayscale(1) invert(1); opacity:.5; }
-  .fb-roads { filter:grayscale(1) invert(1); opacity:.5; }
-  .fb-labels { filter:grayscale(1) invert(1); opacity:.9; }
+  .fb-roads { filter:grayscale(1) invert(1); opacity:.45; }
+  .fb-lines.fbk { filter:grayscale(1) invert(1); opacity:.55; }
+  .fb-labels.fbk { filter:grayscale(1) invert(1); opacity:.9; }
   .pin { position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px; border-radius:50%; background:#ff3b30; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
   .pinlbl { position:absolute; left:calc(50% + 12px); top:calc(50% - 9px); font-weight:800; font-size:14px; color:#fff; text-shadow:0 0 3px #000, 0 0 3px #000; }
   .mapctl { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; }
@@ -3362,21 +3386,48 @@ function tiles(el, z, scale, urlFor, W, H, fbFor) {
   el.innerHTML = html;
 }
 const IEM = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913';
-// Flat radar base map: dark gray background + USGS water, state/county lines, highways and place names
-// (public-domain National Map layers, drawn without terrain shading)
+// Flat radar base map: dark gray background + major lakes and rivers, state lines, highways and
+// big-city names, drawn by USGS's public-domain National Map services in our own colors (no terrain).
 const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
-const hydroTile = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSHydroCached/MapServer/tile/${z}/${y}/${x}`;
-function nmExport(svc, layers, lat, lon, res, W, H, k) {
+const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
+const CITY_MIN_POP = 95000;          // Roanoke-size and larger
+const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
+const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
+const MAP_STYLE = {
+  water: [dyn(901, 10, {definitionExpression: 'AREASQKM >= 8', drawingInfo: {renderer: {type: 'simple',
+            symbol: {type: 'esriSFS', style: 'esriSFSSolid', color: [46, 84, 122, 255], outline: NOLINE}}}}),
+          dyn(902, 4, {definitionExpression: 'StreamOrde >= 7', drawingInfo: {renderer: {type: 'simple',
+            symbol: {type: 'esriSLS', style: 'esriSLSSolid', color: [56, 98, 140, 255], width: 1.6}}}})],
+  states: [dyn(911, 21, {drawingInfo: {renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull',
+            color: [0, 0, 0, 0], outline: {type: 'esriSLS', style: 'esriSLSSolid', color: [178, 188, 200, 230], width: 1.5}}}}})],
+  cities: [dyn(921, 24, {definitionExpression: `POPULATION >= ${CITY_MIN_POP}`, drawingInfo: {
+            renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull', color: [0, 0, 0, 0], outline: NOLINE}},
+            showLabels: true, labelingInfo: [{labelExpression: '[PLACE_NAME]', useCodedValues: false, minScale: 0, maxScale: 0,
+              labelPlacement: 'esriServerPolygonPlacementAlwaysHorizontal',
+              symbol: {type: 'esriTS', color: [236, 241, 246, 255], haloColor: [24, 28, 33, 255], haloSize: 1.6,
+                       font: {family: 'Arial', size: 11, weight: 'bold'}}}]}})],
+};
+function nmBox(lat, lon, res, W, H) {
   const mx = lon * 20037508.34 / 180, my = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
-  const bbox = [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
-  return `${NM_CARTO}${svc}/MapServer/export?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${Math.round(W * k)},${Math.round(H * k)}` +
-         `&dpi=${Math.round(96 * k * 1.35)}&format=png32&transparent=true&layers=show:${layers}&f=image`;
+  return [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
+}
+function nmUrl(base, box, W, H, k, extra) {
+  return `${base}?bbox=${box}&bboxSR=3857&imageSR=3857&size=${Math.round(W * k)},${Math.round(H * k)}` +
+         `&dpi=${Math.round(96 * k * 1.35)}&format=png32&transparent=true&f=image&${extra}`;
 }
 function flatLayers(lat, lon, res, W, H, k) {
-  const img = (cls, url) => `<img class="${cls}" src="${url}" style="left:0;top:0;width:${W}px;height:${H}px" alt="">`;
-  return img('fb-lines', nmExport('govunits', '21,22,23', lat, lon, res, W, H, k)) +
-         img('fb-roads', nmExport('transportation', '8,9,29,30', lat, lon, res, W, H, k)) +
-         img('fb-labels', nmExport('govunits', '1,2,4', lat, lon, res, W, H, k));
+  const box = nmBox(lat, lon, res, W, H), enc = x => encodeURIComponent(JSON.stringify(x));
+  const gov = NM_CARTO + 'govunits/MapServer/export', trn = NM_CARTO + 'transportation/MapServer/export';
+  // each layer has a plainer fallback in case the styled request is ever refused
+  const img = (cls, url, fb) => `<img class="${cls}" src="${url}"${fb ? ` data-fb="${fb}"` : ''}
+    onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';this.classList.add('fbk')}else{this.style.display='none'}"
+    style="left:0;top:0;width:${W}px;height:${H}px" alt="">`;
+  return img('fb-water', nmUrl(NM_HYDRO, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.water))) +
+         img('fb-lines', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.states)),
+             nmUrl(gov, box, W, H, k, 'layers=show:21,22')) +
+         img('fb-roads', nmUrl(trn, box, W, H, k, 'layers=show:8,9,29,30')) +
+         img('fb-labels', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.cities)),
+             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: `POPULATION >= ${CITY_MIN_POP}`})));
 }
 
 const imagery = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`;
@@ -3386,9 +3437,7 @@ const OFFS = [50, 40, 30, 20, 10, 0];
 let rz = CFG.rzoom, rOn = false, rAnim = null, rFrame = 5, rValid = null, rPoll = null;
 function drawRadar() {
   const el = $('rmap'), W = el.clientWidth, H = el.clientHeight;
-  $('r-base').innerHTML = '<div class="layer fb-hydro" id="rb-hydro"></div>' +
-    flatLayers(CFG.lat, CFG.lon, 156543.03392 / 2 ** rz, W, H, Math.min(2, devicePixelRatio || 1));
-  tiles($('rb-hydro'), rz, 1, hydroTile, W, H);
+  $('r-base').innerHTML = flatLayers(CFG.lat, CFG.lon, 156543.03392 / 2 ** rz, W, H, Math.min(2, devicePixelRatio || 1));
   const stamp = (rValid || mrmsNow()).getTime();
   $('r-frames').innerHTML = OFFS.map(() => '<div class="layer frame"></div>').join('');
   [...$('r-frames').children].forEach((f, i) =>
@@ -4021,9 +4070,48 @@ def stock_check():
     print(f"\n{ok} of {len(titles)} models have a stock photo.")
 
 
+def map_check():
+    """python3 lakewatch.py --mapcheck : test the radar base-map layers against the USGS servers."""
+    noline = {"type": "esriSLS", "style": "esriSLSNull", "color": [0, 0, 0, 0], "width": 0}
+    def dyn(i, src, extra):
+        d = {"id": i, "source": {"type": "mapLayer", "mapLayerId": src}, "minScale": 0, "maxScale": 0}
+        d.update(extra)
+        return d
+    box = "-9173958.2,4283552.6,-8586921.8,4650450.3"
+    tests = {
+        "lakes": ("https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export",
+                  [dyn(901, 10, {"definitionExpression": "AREASQKM >= 8", "drawingInfo": {"renderer": {"type": "simple",
+                   "symbol": {"type": "esriSFS", "style": "esriSFSSolid", "color": [46, 84, 122, 255], "outline": noline}}}})]),
+        "rivers": ("https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export",
+                   [dyn(902, 4, {"definitionExpression": "StreamOrde >= 7", "drawingInfo": {"renderer": {"type": "simple",
+                    "symbol": {"type": "esriSLS", "style": "esriSLSSolid", "color": [56, 98, 140, 255], "width": 1.6}}}})]),
+        "states": ("https://carto.nationalmap.gov/arcgis/rest/services/govunits/MapServer/export",
+                   [dyn(911, 21, {"drawingInfo": {"renderer": {"type": "simple", "symbol": {"type": "esriSFS",
+                    "style": "esriSFSNull", "color": [0, 0, 0, 0], "outline": {"type": "esriSLS", "style": "esriSLSSolid",
+                    "color": [178, 188, 200, 230], "width": 1.5}}}}})]),
+        "cities": ("https://carto.nationalmap.gov/arcgis/rest/services/govunits/MapServer/export",
+                   [dyn(921, 24, {"definitionExpression": "POPULATION >= 95000", "drawingInfo": {"renderer": {"type": "simple",
+                    "symbol": {"type": "esriSFS", "style": "esriSFSNull", "color": [0, 0, 0, 0], "outline": noline}},
+                    "showLabels": True, "labelingInfo": [{"labelExpression": "[PLACE_NAME]", "useCodedValues": False,
+                    "minScale": 0, "maxScale": 0, "labelPlacement": "esriServerPolygonPlacementAlwaysHorizontal",
+                    "symbol": {"type": "esriTS", "color": [236, 241, 246, 255], "haloColor": [24, 28, 33, 255],
+                    "haloSize": 1.6, "font": {"family": "Arial", "size": 11, "weight": "bold"}}}]}})]),
+    }
+    for name, (base, layers) in tests.items():
+        q = urllib.parse.urlencode({"bbox": box, "bboxSR": 3857, "imageSR": 3857, "size": "960,600", "format": "png32",
+                                    "transparent": "true", "dynamicLayers": json.dumps(layers), "f": "json"})
+        try:
+            r = json.loads(http(f"{base}?{q}", timeout=60))
+            print(f"{name:7} {'OK' if r.get('href') else 'ERROR ' + json.dumps(r.get('error'))[:300]}", flush=True)
+        except Exception as e:
+            print(f"{name:7} ERROR {e}", flush=True)
+
+
 if __name__ == "__main__":
     import sys
-    if "--stock" in sys.argv:
+    if "--mapcheck" in sys.argv:
+        map_check()
+    elif "--stock" in sys.argv:
         stock_check()
     else:
         main()
