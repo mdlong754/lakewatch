@@ -1109,6 +1109,18 @@ AIRCRAFT_TYPES = {
     "PA24": "Piper Comanche", "PA30": "Piper Twin Comanche", "PA31": "Piper Navajo", "BE23": "Beechcraft Musketeer",
     "BE24": "Beechcraft Sierra", "BE76": "Beechcraft Duchess", "AA5": "Grumman Tiger", "RV6": "Van's RV-6",
     "RV7": "Van's RV-7", "RV8": "Van's RV-8", "RV10": "Van's RV-10", "RV14": "Van's RV-14",
+    "C72R": "Cessna 172RG Cutlass", "C77R": "Cessna 177RG Cardinal", "C82R": "Cessna 182RG Skylane",
+    "C82S": "Cessna 182 Skylane", "C82T": "Cessna T182 Turbo Skylane", "P210": "Cessna P210 Centurion",
+    "T210": "Cessna T210 Centurion", "C337": "Cessna Skymaster", "C402": "Cessna 402", "C404": "Cessna 404 Titan",
+    "C441": "Cessna Conquest II", "C550": "Cessna Citation II", "C551": "Cessna Citation II", "C55B": "Cessna Citation Bravo",
+    "C650": "Cessna Citation III", "C25M": "Cessna Citation M2", "P28T": "Piper Arrow (turbo)", "P32R": "Piper Saratoga",
+    "P32T": "Piper Turbo Saratoga", "PA27": "Piper Aztec", "PA38": "Piper Tomahawk", "PA12": "Piper Super Cruiser",
+    "PA20": "Piper Pacer", "PA25": "Piper Pawnee", "PA31T": "Piper Cheyenne", "PAY2": "Piper Cheyenne II",
+    "BE19": "Beechcraft Sport", "BE95": "Beechcraft Travel Air", "BE60": "Beechcraft Duke", "BE10": "Beechcraft King Air 100",
+    "BE30": "Beechcraft King Air 300", "B190": "Beechcraft 1900", "BE99": "Beechcraft 99", "PRM1": "Beechcraft Premier",
+    "AEST": "Aerostar", "EA50": "Eclipse 500", "RV9": "Van's RV-9", "RV12": "Van's RV-12", "LNC4": "Lancair IV",
+    "M20J": "Mooney M20J", "M20K": "Mooney M20K", "M20R": "Mooney Ovation", "DA20": "Diamond DA20",
+    "GLAS": "Glasair", "CH7A": "Citabria", "BL8": "Decathlon", "A1": "Aviat Husky", "SR2T": "Cirrus SR22T",
 }
 CATEGORY_WORDS = {"A1": "Light aircraft", "A2": "Small aircraft", "A3": "Airliner", "A4": "Large airliner",
                   "A5": "Heavy jet", "A6": "High performance", "A7": "Helicopter", "B1": "Glider",
@@ -1306,14 +1318,27 @@ def photo_planespotters(hexid):
     return None
 
 
-def photo_adsbdb(hexid):
+_adsbdb_cache = {}   # hex -> (time, aircraft record or None)
+
+
+def adsbdb_aircraft(hexid):
+    """Registration database record (type, manufacturer, photo link). Raises on network trouble."""
+    hit = _adsbdb_cache.get(hexid)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1]
     try:
         res = json.loads(http(PHOTO_API2.format(hex=hexid), timeout=8))
+        ac = (res.get("response") or {}).get("aircraft") if isinstance(res.get("response"), dict) else None
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        raise
-    ac = (res.get("response") or {}).get("aircraft") if isinstance(res.get("response"), dict) else None
+        if e.code != 404:
+            raise
+        ac = None
+    _adsbdb_cache[hexid] = (time.time(), ac)
+    return ac
+
+
+def photo_adsbdb(hexid):
+    ac = adsbdb_aircraft(hexid)
     src = (ac or {}).get("url_photo") or (ac or {}).get("url_photo_thumbnail")
     return {"src": src, "by": "", "site": "airport-data.com"} if src else None
 
@@ -1404,7 +1429,22 @@ STOCK_ARTICLES = {
     "KC46": "Boeing KC-46 Pegasus", "F16": "General Dynamics F-16 Fighting Falcon",
     "F18S": "Boeing F/A-18E/F Super Hornet", "F35": "Lockheed Martin F-35 Lightning II", "T38": "Northrop T-38 Talon",
     "T6": "Beechcraft T-6 Texan II", "B52": "Boeing B-52 Stratofortress",
+    # more small planes and jets (ICAO codes that share a photo with a family above)
+    "C72R": "Cessna 172", "C77R": "Cessna 177 Cardinal", "C82R": "Cessna 182 Skylane", "C82S": "Cessna 182 Skylane",
+    "C82T": "Cessna 182 Skylane", "P210": "Cessna 210 Centurion", "T210": "Cessna 210 Centurion",
+    "C337": "Cessna Skymaster", "C402": "Cessna 402", "C404": "Cessna 404 Titan", "C441": "Cessna 441 Conquest II",
+    "C550": "Cessna Citation II", "C551": "Cessna Citation II", "C55B": "Cessna Citation II", "C650": "Cessna Citation III",
+    "C25M": "Cessna CitationJet/M2", "P28T": "Piper PA-28 Cherokee", "P32R": "Piper PA-32R", "P32T": "Piper PA-32R",
+    "PA27": "Piper PA-23", "PA38": "Piper PA-38 Tomahawk", "PA12": "Piper PA-12 Super Cruiser", "PA20": "Piper PA-20 Pacer",
+    "PA25": "Piper PA-25 Pawnee", "PA31T": "Piper PA-31T Cheyenne", "PAY2": "Piper PA-31T Cheyenne",
+    "BE19": "Beechcraft Musketeer", "BE95": "Beechcraft Travel Air", "BE60": "Beechcraft Duke",
+    "BE10": "Beechcraft King Air", "BE30": "Beechcraft Super King Air", "B190": "Beechcraft 1900",
+    "BE99": "Beechcraft Model 99", "PRM1": "Beechcraft Premier I", "AEST": "Ted Smith Aerostar", "EA50": "Eclipse 500",
+    "RV9": "Van's Aircraft RV-9", "RV12": "Van's Aircraft RV-12", "LNC4": "Lancair IV", "M20J": "Mooney M20",
+    "M20K": "Mooney M20", "M20R": "Mooney M20", "DA20": "Diamond DA20", "GLAS": "Glasair", "CH7A": "American Champion Citabria",
+    "BL8": "American Champion Decathlon", "A1": "Aviat Husky", "SR2T": "Cirrus SR22",
 }
+
 _stock_lock = threading.Lock()
 
 
@@ -1465,13 +1505,23 @@ def stock_record(title, fetch=True):
         return rec
 
 
-def stock_photo(typ):
-    title = STOCK_ARTICLES.get((typ or "").upper())
+STOCK_BY_CATEGORY = {   # when the model is unknown, a typical photo of its size class
+    "Light aircraft": ("Cessna 172", "light aircraft"), "Small aircraft": ("Cessna Citation Excel", "business jet"),
+    "Airliner": ("Boeing 737 Next Generation", "airliner"), "Large airliner": ("Boeing 757", "airliner"),
+    "Heavy jet": ("Boeing 777", "wide-body jet"), "Helicopter": ("Bell 407", "helicopter"),
+}
+
+
+def stock_photo(typ, cat=""):
+    typ = (typ or "").upper()
+    title, label = STOCK_ARTICLES.get(typ), typ
+    if not title and cat in STOCK_BY_CATEGORY:
+        title, label = STOCK_BY_CATEGORY[cat]
     rec = stock_record(title) if title else None
     if not rec:
         return None
     return {"src": "/stock/" + rec["file"], "by": rec["by"], "site": "Wikimedia Commons",
-            "license": rec["license"], "stock": True}
+            "license": rec["license"], "stock": True, "label": label}
 
 
 def stock_prefetch_loop():
@@ -1483,9 +1533,19 @@ def stock_prefetch_loop():
             time.sleep(3)
 
 
-def get_aircraft_details(hexid, callsign, lat, lon, typ=""):
-    photo = get_photo(hexid) or stock_photo(typ)
-    return {"hex": hexid, "route": get_route(callsign, lat, lon), "photo": photo}
+def get_aircraft_details(hexid, callsign, lat, lon, typ="", cat=""):
+    info = {}
+    try:   # registration record fills in a model the plane didn't broadcast
+        ac = adsbdb_aircraft(hexid) or {}
+        info = {"type": (ac.get("icao_type") or "").upper(),
+                "typeName": " ".join(x for x in (ac.get("manufacturer"), ac.get("type")) if x).strip()}
+    except Exception as e:
+        print(f"aircraft record for {hexid}: {e}", flush=True)
+    typ = typ or info.get("type", "")
+    if typ and not info.get("typeName"):
+        info["typeName"] = AIRCRAFT_TYPES.get(typ, "")
+    photo = get_photo(hexid) or stock_photo(typ, cat)
+    return {"hex": hexid, "route": get_route(callsign, lat, lon), "photo": photo, "info": info}
 
 
 def update_once():
@@ -1737,9 +1797,9 @@ PAGE = r"""<!doctype html>
   .dphoto { position:relative; width:100%; aspect-ratio:16/10; background:#111c27; flex:none; overflow:hidden; }
   .dphoto img { width:100%; height:100%; object-fit:cover; display:block; }
   .dphoto .none { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#56708a; font-size:2vh; gap:1vh; }
-  .dphoto.bad img, .dphoto.bad .credit, .dphoto.bad .typical { display:none; }
-  .dphoto .typical { position:absolute; left:.8vw; bottom:5.2vh; padding:.4vh .7vw; border-radius:.6vh; font-size:1.6vh; font-weight:700;
-    letter-spacing:.1em; background:rgba(0,0,0,.7); color:#ffd84a; border:.15vh solid rgba(255,216,74,.6); }
+  .dphoto.bad img, .dphoto.bad .credit { display:none; }
+  .typical { flex:none; padding:.6vh .9vw; font-size:1.7vh; font-weight:700; color:#ffd84a; background:#2a2410;
+    border-bottom:.15vh solid rgba(255,216,74,.35); text-align:center; }
   .dphoto.bad::after { content:'Photo could not load'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#56708a; font-size:2vh; }
   .dphoto .credit { position:absolute; left:0; right:0; bottom:0; padding:.4vh .7vw; font-size:1.4vh; color:#dde; background:linear-gradient(transparent,rgba(0,0,0,.75)); }
   .dclose { position:absolute; right:.8vw; top:1vh; width:6vh; height:6vh; border-radius:50%; background:rgba(0,0,0,.65);
@@ -2435,7 +2495,7 @@ const AIRPORTS = [['KROA', 37.3255, -79.9754], ['W91', 37.1086, -79.5925], ['KLY
                   ['W90', 36.9862, -79.7465], ['KMTV', 36.6303, -80.0184], ['KBCB', 37.2076, -80.4078]];
 const getTraffic = window.getTraffic || (async () => (await fetch('/api/traffic', {cache: 'no-store'})).json());
 const getDetails = window.getDetails || (async a => (await fetch(
-  `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&type=${encodeURIComponent(a.type || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
+  `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&type=${encodeURIComponent(a.type || '')}&cat=${encodeURIComponent(a.cat || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
 var tRange = 10, tWx = false, tActive = false, tPoll = null, tTick = null;   // var: show() can run before this line
 var tData = null, tFetched = 0, tSel = null, tGeo = null, tDetails = {}, tFilter = 'all';
 const T_FILTERS = [['all', 'NEARBY'], ['commercial', 'COMMERCIAL'], ['private', 'PRIVATE'], ['military', 'MILITARY']];
@@ -2619,12 +2679,13 @@ function tRenderDetail() {
   const ap = (x, cls) => `<div class="ap ${cls}"><b>${esc(x.iata || x.icao)}</b><span>${esc(x.city || x.name)}</span></div>`;
   const vr = p.vr == null ? '---' : Math.abs(p.vr) < 100 ? 'Level' : `${p.vr > 0 ? '▲' : '▼'} ${Math.abs(Math.round(p.vr / 10) * 10).toLocaleString()}<i>fpm</i>`;
   $('t-detail').innerHTML = `
-    <div class="dphoto">${ph ? `<img src="${esc(ph.src)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('bad')"><div class="credit">${ph.stock ? '' : 'Photo: '}${ph.by ? '© ' + esc(ph.by) + ' / ' : ''}${esc(ph.site || 'Planespotters.net')}${ph.license ? ' · ' + esc(ph.license) : ''}</div>${ph.stock ? '<div class="typical">TYPICAL ' + esc(p.type) + ' · NOT THIS PLANE</div>' : ''}`
+    <div class="dphoto">${ph ? `<img src="${esc(ph.src)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('bad')"><div class="credit">${ph.stock ? '' : 'Photo: '}${ph.by ? '© ' + esc(ph.by) + ' / ' : ''}${esc(ph.site || 'Planespotters.net')}${ph.license ? ' · ' + esc(ph.license) : ''}</div>`
       : `<div class="none"><svg viewBox="-20 -20 40 40" width="70"><path d="${PLANE}" fill="#2a3e52"/></svg>${'loading' in d ? 'Looking for a photo…' : 'No photo available'}</div>`}
       <div class="dclose" id="t-close">✕</div></div>
+    ${ph && ph.stock ? `<div class="typical">Typical ${esc(ph.label || p.type)} photo \u00B7 not this exact aircraft</div>` : ''}
     <div class="dbody">
       <div><div class="dtitle"><b style="color:${p.emergency ? '#ff4d4d' : '#fff'}">${esc(nameOf(p))}</b>${p.reg && p.reg !== p.flight ? `<span class="reg">${esc(p.reg)}</span>` : ''}</div>
-        <div class="dsub">${esc([p.airline || (r && r.airline), p.typeName || p.type || p.cat].filter(Boolean).join(' · ') || 'Aircraft ' + p.hex.toUpperCase())}</div></div>
+        <div class="dsub">${esc([p.airline || (r && r.airline), p.typeName || (d.info && d.info.typeName) || p.type || p.cat].filter(Boolean).join(' · ') || 'Aircraft ' + p.hex.toUpperCase())}</div></div>
       ${r && r.from && r.to ? `<div class="droute">${ap(r.from, 'from')}<div class="arrow">→</div>${ap(r.to, 'to')}</div>`
         : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : p.squawk === '1200' ? 'VFR flight · no flight plan filed'
             : p.kind === 'private' ? 'Private flight · route not public' : 'Route not published'}</div>`}
@@ -2746,7 +2807,8 @@ class Handler(BaseHTTPRequestHandler):
             hexid = re.sub(r"[^0-9a-f]", "", g("hex").lower())[:6]
             cs = re.sub(r"[^0-9A-Za-z]", "", g("cs"))[:8]
             typ = re.sub(r"[^0-9A-Za-z]", "", g("type"))[:5]
-            self._send(200, "application/json", json.dumps(get_aircraft_details(hexid, cs, lat, lon, typ)).encode())
+            cat = re.sub(r"[^A-Za-z ]", "", g("cat"))[:20]
+            self._send(200, "application/json", json.dumps(get_aircraft_details(hexid, cs, lat, lon, typ, cat)).encode())
         elif re.fullmatch(r"/stock/[A-Za-z0-9_]+\.(jpg|png)", path) and (STOCK_DIR / path[7:]).exists():
             self._send(200, "image/png" if path.endswith(".png") else "image/jpeg", (STOCK_DIR / path[7:]).read_bytes(),
                        cache="max-age=604800")
