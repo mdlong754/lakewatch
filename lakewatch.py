@@ -1120,6 +1120,24 @@ def nm_between(lat1, lon1, lat2, lon2):
     return dist, (brg + 360) % 360
 
 
+MILITARY_PREFIXES = {"RCH", "CNV", "PAT", "CGX", "NAVY", "VV", "AIO", "SPAR", "SAM", "EXEC", "ANG", "TOPCT", "DUKE", "REACH"}
+
+
+def aircraft_kind(callsign, hexid, ac):
+    """commercial (airline, cargo, charter, fractional jets), military, or private."""
+    cs = (callsign or "").strip().upper()
+    try:
+        if 0xAE0000 <= int(hexid, 16) <= 0xAFFFFF or (ac.get("dbFlags") or 0) & 1:
+            return "military"
+    except ValueError:
+        pass
+    if any(cs.startswith(p) for p in MILITARY_PREFIXES) and not re.fullmatch(r"N\d.*", cs):
+        return "military"
+    if re.fullmatch(r"[A-Z]{3}\d[0-9A-Z]*", cs):
+        return "commercial"
+    return "private"
+
+
 def airline_name(callsign, reg):
     cs = (callsign or "").strip().upper()
     if re.fullmatch(r"[A-Z]{3}\d[0-9A-Z]*", cs) and cs[:3] in AIRLINES:
@@ -1182,7 +1200,7 @@ def get_traffic():
             if sq in ("7500", "7600", "7700"):
                 emerg = emerg or {"7500": "hijack", "7600": "nordo", "7700": "general"}[sq]
             planes.append({
-                "hex": hexid, "flight": cs, "reg": reg, "type": typ,
+                "hex": hexid, "flight": cs, "reg": reg, "type": typ, "kind": aircraft_kind(cs, hexid, a),
                 "typeName": (a.get("desc") or "").title() or AIRCRAFT_TYPES.get(typ, ""),
                 "airline": a.get("ownOp") or airline_name(cs, reg),
                 "cat": CATEGORY_WORDS.get(a.get("category") or "", ""),
@@ -1520,9 +1538,13 @@ PAGE = r"""<!doctype html>
 
   #t-panel { position:absolute; left:68vw; right:7.2vw; top:2vh; bottom:6.5vh; display:flex; flex-direction:column;
     background:#0b131c; border:.2vh solid #2f5f8f; border-radius:1.2vh; overflow:hidden; color:#e8f0f8; }
-  #t-list .lh { display:flex; justify-content:space-between; align-items:baseline; padding:1.4vh 1.2vw 1vh; border-bottom:.2vh solid #23405f; }
-  #t-list .lh b { font-size:2.4vh; letter-spacing:.2em; color:#8fd0ff; }
-  #t-list .lh span { font-size:1.9vh; color:#9fb3c8; }
+  .tseg { display:flex; margin:1.2vh .9vw; border:.2vh solid #2f5f8f; border-radius:1vh; overflow:hidden; flex:none; }
+  .tseg button { flex:1 1 0; padding:1.1vh .3vw .9vh; background:transparent; color:#8fd0ff; font-size:1.8vh; font-weight:700; letter-spacing:.04em; line-height:1.1; }
+  .tseg button + button { border-left:.2vh solid #2f5f8f; }
+  .tseg button small { display:block; font-size:1.6vh; font-weight:500; color:#9fb3c8; letter-spacing:0; margin-top:.2vh; }
+  .tseg button.on { background:#2f6fb0; color:#fff; }
+  .tseg button.on small { color:#dceaff; }
+  #t-rows { border-top:.2vh solid #23405f; }
   .trow2 { display:grid; grid-template-columns:.7vh minmax(0,1fr) auto; column-gap:1vw; align-items:center;
     padding:1.15vh 1.2vw 1.15vh 0; border-bottom:.15vh solid #16283a; cursor:pointer; }
   .trow2:active, .trow2.sel { background:#16324f; }
@@ -1816,7 +1838,7 @@ PAGE = r"""<!doctype html>
     <div class="tbox" id="t-msg">Air traffic unavailable &mdash; check the internet connection</div>
   </div>
   <div id="t-panel">
-    <div id="t-list"><div class="lh"><b>NEARBY</b><span id="t-lsub"></span></div><div id="t-rows"></div></div>
+    <div id="t-list"><div class="tseg" id="t-seg"></div><div id="t-rows"></div></div>
     <div id="t-detail"></div>
   </div>
   <div id="t-attr">Aircraft: adsb.lol community ADS-B network &middot; Photos: Planespotters.net &middot; Map: USGS &middot; Not for navigation</div>
@@ -2238,7 +2260,9 @@ const getTraffic = window.getTraffic || (async () => (await fetch('/api/traffic'
 const getDetails = window.getDetails || (async a => (await fetch(
   `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
 var tRange = 10, tWx = false, tActive = false, tPoll = null, tTick = null;   // var: show() can run before this line
-var tData = null, tFetched = 0, tSel = null, tGeo = null, tDetails = {};
+var tData = null, tFetched = 0, tSel = null, tGeo = null, tDetails = {}, tFilter = 'all';
+const T_FILTERS = [['all', 'NEARBY'], ['commercial', 'COMMERCIAL'], ['private', 'PRIVATE']];
+const tMatch = a => tFilter === 'all' || a.kind === tFilter;
 if (T_RANGES.includes(TRAF.range)) tRange = TRAF.range;
 
 const ALT_STOPS = [[0, [255, 122, 26]], [2000, [255, 212, 0]], [5000, [95, 224, 95]], [12000, [38, 215, 232]],
@@ -2338,7 +2362,7 @@ function tDraw() {
   const shown = list.filter(a => a.dist <= tRange * 1.45);
   // label the closest aircraft first and skip any label that would land on top of another one
   const labelled = new Map(), boxes = [[C[0] - 1.5 * H, C[1] - 1.5 * H, C[0] + 6 * H, C[1] + 3.6 * H]];   // keep the house label clear
-  const order = shown.filter(a => a.hex === tSel).concat(shown.filter(a => a.hex !== tSel && a.dist <= tRange));
+  const order = shown.filter(a => a.hex === tSel).concat(shown.filter(a => a.hex !== tSel && a.dist <= tRange && tMatch(a)));
   order.forEach(a => {
     const [x, y] = g.xy(...tNow(a)), w = Math.max(nameOf(a).length, 11) * 1.25 * H;
     const sides = x > g.W - 17 * H ? [-1] : [1, -1];          // right of the plane if there's room, else left
@@ -2362,7 +2386,7 @@ function tDraw() {
     if (x < -40 || y < -40 || x > g.W + 40 || y > g.H + 40) return;
     const col = a.emergency ? '#ff2a2a' : altColor(a.alt), sel = a.hex === tSel, sc = (sel ? 1.25 : 1) * H / 11;
     const heli = /helicopter/i.test(a.cat + ' ' + a.typeName);
-    svg += `<g class="ac${a.emergency ? ' emerg' : ''}" data-hex="${a.hex}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">` +
+    svg += `<g class="ac${a.emergency ? ' emerg' : ''}" data-hex="${a.hex}" opacity="${tMatch(a) || sel || a.emergency ? 1 : .3}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">` +
       `<circle r="${4 * H}" fill="transparent"/>` +
       (sel ? `<circle class="sel-ring" r="${3.2 * H}"/>` : '') +
       (heli ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"><path d="${HELI_BODY}" fill="${col}" stroke="#000" stroke-width="1" transform="scale(1.5)"/>${a.alt === 'ground' ? HELI_ROTOR.replace(' class="rotor"', ' transform="rotate(45)"') : HELI_ROTOR}</g>`
@@ -2378,10 +2402,12 @@ function tDraw() {
 }
 
 function tRenderList() {
-  const list = tData ? tData.aircraft.filter(a => a.dist <= tRange) : [];
-  $('t-count').textContent = `${list.length} aircraft within ${tRange} NM`;
-  $('t-lsub').textContent = list.length ? 'tap one for details' : '';
-  const max = 10;
+  const all = tData ? tData.aircraft.filter(a => a.dist <= tRange) : [];
+  $('t-count').textContent = `${all.length} aircraft within ${tRange} NM`;
+  $('t-seg').innerHTML = T_FILTERS.map(([k, label]) =>
+    `<button data-f="${k}" class="${k === tFilter ? 'on' : ''}">${label}<small>${tData ? all.filter(a => k === 'all' || a.kind === k).length : ''}</small></button>`).join('');
+  const list = all.filter(tMatch), what = {all: 'aircraft', commercial: 'commercial flights', private: 'private aircraft'}[tFilter];
+  const max = 9;
   $('t-rows').innerHTML = list.slice(0, max).map(a => `
     <div class="trow2${a.emergency ? ' em' : ''}${a.hex === tSel ? ' sel' : ''}" data-hex="${a.hex}">
       <div class="bar" style="background:${a.emergency ? '#ff2a2a' : altColor(a.alt)}"></div>
@@ -2391,10 +2417,10 @@ function tRenderList() {
         <div class="r2">${nmTxt(a.dist)} NM ${cmp16(a.brg)}</div></div>
     </div>`).join('') +
     (list.length > max ? `<div id="t-more">+ ${list.length - max} more on the map</div>` : '') +
-    (!list.length && tData ? `<div id="t-empty">No aircraft within ${tRange} NM right now.<br>Try a wider range.</div>` : '');
+    (!list.length && tData ? `<div id="t-empty">No ${what} within ${tRange} NM right now.<br>Try a wider range.</div>` : '');
   // alert banner: emergencies first, then anything low and close overhead
   const em = (tData ? tData.aircraft : []).find(a => a.emergency);
-  const over = list.find(a => a.dist <= 2 && a.alt !== 'ground' && a.alt != null && a.alt < 10000);
+  const over = all.find(a => a.dist <= 2 && a.alt !== 'ground' && a.alt != null && a.alt < 10000);
   const al = $('t-alert');
   if (em) { al.className = 'tbox emerg'; al.textContent = `⚠ EMERGENCY ${em.squawk ? 'SQUAWK ' + em.squawk : ''} · ${nameOf(em)} · ${nmTxt(em.dist)} NM ${cmp16(em.brg)}`; }
   else if (over) { al.className = 'tbox over'; al.textContent = `✈ Overhead now: ${nameOf(over)} · ${fmtAlt(over.alt)} · ${nmTxt(over.dist)} NM`; }
@@ -2480,6 +2506,11 @@ $('t-range').addEventListener('click', e => {
 $('t-svg').addEventListener('click', e => {
   const g = e.target.closest('.ac'); if (!g) return;
   e.stopPropagation(); tSelect(g.dataset.hex);
+});
+$('t-seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  e.stopPropagation(); touched();
+  tFilter = b.dataset.f; tRenderList(); tDraw();
 });
 $('t-rows').addEventListener('click', e => {
   const r = e.target.closest('.trow2'); if (!r) return;
