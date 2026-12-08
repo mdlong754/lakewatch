@@ -2367,7 +2367,9 @@ function fillTiles(el, urlFor, fbFor) {
 // big-city names, drawn by USGS's public-domain National Map services in our own colors (no terrain).
 const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
 const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
-const CITY_MIN_POP = 95000;          // Roanoke-size and larger
+const CITY_MIN_POP = 95000;          // Roanoke-size and larger, plus a few regional cities:
+const CITY_FILTER = `POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
+                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')`;
 const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
 const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
 const MAP_STYLE = {
@@ -2377,7 +2379,7 @@ const MAP_STYLE = {
             symbol: {type: 'esriSLS', style: 'esriSLSSolid', color: [56, 98, 140, 255], width: 1.6}}}})],
   states: [dyn(911, 21, {drawingInfo: {renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull',
             color: [0, 0, 0, 0], outline: {type: 'esriSLS', style: 'esriSLSSolid', color: [178, 188, 200, 230], width: 1.5}}}}})],
-  cities: [dyn(921, 24, {definitionExpression: `POPULATION >= ${CITY_MIN_POP}`, drawingInfo: {
+  cities: [dyn(921, 24, {definitionExpression: CITY_FILTER, drawingInfo: {
             renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull', color: [0, 0, 0, 0], outline: NOLINE}},
             showLabels: true, labelingInfo: [{labelExpression: '[PLACE_NAME]', useCodedValues: false, minScale: 0, maxScale: 0,
               labelPlacement: 'esriServerPolygonPlacementAlwaysHorizontal',
@@ -2404,7 +2406,7 @@ function flatLayers(lat, lon, res, W, H, k) {
              nmUrl(gov, box, W, H, k, 'layers=show:21,22')) +
          img('fb-roads', nmUrl(trn, box, W, H, k, 'layers=show:8,9,29,30')) +
          img('fb-labels', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.cities)),
-             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: `POPULATION >= ${CITY_MIN_POP}`})));
+             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: CITY_FILTER})));
 }
 function drawBase() {
   const el = $('r-base'), W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight;
@@ -3390,7 +3392,9 @@ const IEM = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-90
 // big-city names, drawn by USGS's public-domain National Map services in our own colors (no terrain).
 const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
 const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
-const CITY_MIN_POP = 95000;          // Roanoke-size and larger
+const CITY_MIN_POP = 95000;          // Roanoke-size and larger, plus a few regional cities:
+const CITY_FILTER = `POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
+                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')`;
 const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
 const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
 const MAP_STYLE = {
@@ -3400,7 +3404,7 @@ const MAP_STYLE = {
             symbol: {type: 'esriSLS', style: 'esriSLSSolid', color: [56, 98, 140, 255], width: 1.6}}}})],
   states: [dyn(911, 21, {drawingInfo: {renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull',
             color: [0, 0, 0, 0], outline: {type: 'esriSLS', style: 'esriSLSSolid', color: [178, 188, 200, 230], width: 1.5}}}}})],
-  cities: [dyn(921, 24, {definitionExpression: `POPULATION >= ${CITY_MIN_POP}`, drawingInfo: {
+  cities: [dyn(921, 24, {definitionExpression: CITY_FILTER, drawingInfo: {
             renderer: {type: 'simple', symbol: {type: 'esriSFS', style: 'esriSFSNull', color: [0, 0, 0, 0], outline: NOLINE}},
             showLabels: true, labelingInfo: [{labelExpression: '[PLACE_NAME]', useCodedValues: false, minScale: 0, maxScale: 0,
               labelPlacement: 'esriServerPolygonPlacementAlwaysHorizontal',
@@ -3427,7 +3431,7 @@ function flatLayers(lat, lon, res, W, H, k) {
              nmUrl(gov, box, W, H, k, 'layers=show:21,22')) +
          img('fb-roads', nmUrl(trn, box, W, H, k, 'layers=show:8,9,29,30')) +
          img('fb-labels', nmUrl(gov, box, W, H, k, 'dynamicLayers=' + enc(MAP_STYLE.cities)),
-             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: `POPULATION >= ${CITY_MIN_POP}`})));
+             nmUrl(gov, box, W, H, k, 'layers=show:4&layerDefs=' + enc({4: CITY_FILTER})));
 }
 
 const imagery = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`;
@@ -4090,7 +4094,8 @@ def map_check():
                     "style": "esriSFSNull", "color": [0, 0, 0, 0], "outline": {"type": "esriSLS", "style": "esriSLSSolid",
                     "color": [178, 188, 200, 230], "width": 1.5}}}}})]),
         "cities": ("https://carto.nationalmap.gov/arcgis/rest/services/govunits/MapServer/export",
-                   [dyn(921, 24, {"definitionExpression": "POPULATION >= 95000", "drawingInfo": {"renderer": {"type": "simple",
+                   [dyn(921, 24, {"definitionExpression": "POPULATION >= 95000 OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)"
+                                                           " OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')", "drawingInfo": {"renderer": {"type": "simple",
                     "symbol": {"type": "esriSFS", "style": "esriSFSNull", "color": [0, 0, 0, 0], "outline": noline}},
                     "showLabels": True, "labelingInfo": [{"labelExpression": "[PLACE_NAME]", "useCodedValues": False,
                     "minScale": 0, "maxScale": 0, "labelPlacement": "esriServerPolygonPlacementAlwaysHorizontal",
