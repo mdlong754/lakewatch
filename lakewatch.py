@@ -3025,6 +3025,8 @@ PHONE_PAGE = r"""<!doctype html>
   /* traffic */
   .tmap { position:relative; width:100%; aspect-ratio:1/1; border-radius:16px; overflow:hidden; background:#0a1016; }
   .tmap .dim { background:rgba(4,8,12,.5); }
+  .tmap .layer { position:absolute; inset:0; }
+  .tmap img { position:absolute; pointer-events:none; user-select:none; -webkit-user-drag:none; max-width:none; }
   .tmap svg { position:absolute; inset:0; width:100%; height:100%; }
   .tmap text { font-family:inherit; paint-order:stroke; stroke:#000; stroke-width:3px; stroke-linejoin:round; }
   .rotor { animation:spin .45s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
