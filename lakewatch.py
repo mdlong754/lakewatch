@@ -1035,6 +1035,7 @@ TRAFFIC_FEEDS = ["https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
 ROUTE_API = "https://api.adsb.lol/api/0/routeset"
 ROUTE_API2 = "https://api.adsbdb.com/v0/callsign/{cs}"
 PHOTO_API = "https://api.planespotters.net/pub/photos/hex/{hex}"
+PHOTO_API2 = "https://api.adsbdb.com/v0/aircraft/{hex}"   # backup: airport-data.com photos, strong on small planes
 
 _traffic = {"t": 0, "data": None}
 _traffic_lock = threading.Lock()
@@ -1290,24 +1291,45 @@ def get_route(callsign, lat, lon):
     return route
 
 
+def photo_planespotters(hexid):
+    res = json.loads(http(PHOTO_API.format(hex=hexid), timeout=8))
+    p = (res.get("photos") or [None])[0]
+    if p:
+        src = (p.get("thumbnail_large") or p.get("thumbnail") or {}).get("src")
+        if src:
+            return {"src": src, "by": p.get("photographer") or "", "site": "Planespotters.net"}
+    return None
+
+
+def photo_adsbdb(hexid):
+    try:
+        res = json.loads(http(PHOTO_API2.format(hex=hexid), timeout=8))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    ac = (res.get("response") or {}).get("aircraft") if isinstance(res.get("response"), dict) else None
+    src = (ac or {}).get("url_photo") or (ac or {}).get("url_photo_thumbnail")
+    return {"src": src, "by": "", "site": "airport-data.com"} if src else None
+
+
 def get_photo(hexid):
     if not hexid:
         return None
     hit = _photo_cache.get(hexid)
     if hit and time.time() - hit[0] < 86400:
         return hit[1]
-    photo = None
-    try:
-        res = json.loads(http(PHOTO_API.format(hex=hexid), timeout=8))
-        p = (res.get("photos") or [None])[0]
-        if p:
-            src = (p.get("thumbnail_large") or p.get("thumbnail") or {}).get("src")
-            if src:
-                photo = {"src": src, "by": p.get("photographer") or "", "link": p.get("link") or ""}
-    except Exception as e:
-        print(f"photo lookup for {hexid}: {e}", flush=True)
-        return None
-    _photo_cache[hexid] = (time.time(), photo)
+    photo, answered = None, 0
+    for name, fn in (("planespotters", photo_planespotters), ("adsbdb", photo_adsbdb)):
+        try:
+            photo = fn(hexid)
+            answered += 1
+        except Exception as e:
+            print(f"photo lookup ({name}) for {hexid}: {e}", flush=True)
+        if photo:
+            break
+    if photo or answered == 2:         # after a network error, try again next tap
+        _photo_cache[hexid] = (time.time(), photo)
     return photo
 
 
@@ -1564,6 +1586,8 @@ PAGE = r"""<!doctype html>
   .dphoto { position:relative; width:100%; aspect-ratio:16/10; background:#111c27; flex:none; overflow:hidden; }
   .dphoto img { width:100%; height:100%; object-fit:cover; display:block; }
   .dphoto .none { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#56708a; font-size:2vh; gap:1vh; }
+  .dphoto.bad img, .dphoto.bad .credit { display:none; }
+  .dphoto.bad::after { content:'Photo could not load'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#56708a; font-size:2vh; }
   .dphoto .credit { position:absolute; left:0; right:0; bottom:0; padding:.4vh .7vw; font-size:1.4vh; color:#dde; background:linear-gradient(transparent,rgba(0,0,0,.75)); }
   .dclose { position:absolute; right:.8vw; top:1vh; width:6vh; height:6vh; border-radius:50%; background:rgba(0,0,0,.65);
     color:#fff; font-size:3.6vh; line-height:6vh; text-align:center; border:.2vh solid rgba(255,255,255,.5); }
@@ -2442,14 +2466,15 @@ function tRenderDetail() {
   const ap = (x, cls) => `<div class="ap ${cls}"><b>${esc(x.iata || x.icao)}</b><span>${esc(x.city || x.name)}</span></div>`;
   const vr = p.vr == null ? '---' : Math.abs(p.vr) < 100 ? 'Level' : `${p.vr > 0 ? '▲' : '▼'} ${Math.abs(Math.round(p.vr / 10) * 10).toLocaleString()}<i>fpm</i>`;
   $('t-detail').innerHTML = `
-    <div class="dphoto">${ph ? `<img src="${esc(ph.src)}" alt=""><div class="credit">© ${esc(ph.by)} / Planespotters.net</div>`
+    <div class="dphoto">${ph ? `<img src="${esc(ph.src)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('bad')"><div class="credit">Photo: ${ph.by ? '© ' + esc(ph.by) + ' / ' : ''}${esc(ph.site || 'Planespotters.net')}</div>`
       : `<div class="none"><svg viewBox="-20 -20 40 40" width="70"><path d="${PLANE}" fill="#2a3e52"/></svg>${'loading' in d ? 'Looking for a photo…' : 'No photo available'}</div>`}
       <div class="dclose" id="t-close">✕</div></div>
     <div class="dbody">
       <div><div class="dtitle"><b style="color:${p.emergency ? '#ff4d4d' : '#fff'}">${esc(nameOf(p))}</b>${p.reg && p.reg !== p.flight ? `<span class="reg">${esc(p.reg)}</span>` : ''}</div>
         <div class="dsub">${esc([p.airline || (r && r.airline), p.typeName || p.type || p.cat].filter(Boolean).join(' · ') || 'Aircraft ' + p.hex.toUpperCase())}</div></div>
       ${r && r.from && r.to ? `<div class="droute">${ap(r.from, 'from')}<div class="arrow">→</div>${ap(r.to, 'to')}</div>`
-        : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : 'Route not published'}</div>`}
+        : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : p.squawk === '1200' ? 'VFR flight · no flight plan filed'
+            : p.kind === 'private' ? 'Private flight · route not public' : 'Route not published'}</div>`}
       <div class="dgrid">
         <div><small>ALTITUDE</small><b style="color:${altColor(p.alt)}">${fmtAlt(p.alt)}</b></div>
         <div><small>VERTICAL</small><b>${vr}</b></div>
