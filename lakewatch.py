@@ -1456,6 +1456,8 @@ PAGE = r"""<!doctype html>
   #t-svg .sel-ring { fill:none; stroke:#fff; stroke-width:3; animation:selpulse 1.4s infinite; }
   @keyframes selpulse { 0%,100% { stroke-opacity:1; } 50% { stroke-opacity:.25; } }
   #t-svg .emerg path { animation:emflash .8s steps(2) infinite; }
+  #t-svg .rotor { animation:rotorspin .45s linear infinite; }
+  @keyframes rotorspin { to { transform:rotate(360deg); } }
   @keyframes emflash { 50% { fill:#fff; } }
   .tbox { position:absolute; background:rgba(8,14,22,.84); border:.2vh solid #2f5f8f; border-radius:1vh; color:#e8f0f8; }
   #t-head { left:1.2vw; top:1.6vh; padding:1vh 1.1vw; }
@@ -2264,7 +2266,12 @@ function tNow(a) {
   return [a.lat + d * Math.cos(t), a.lon + d * Math.sin(t) / Math.cos(a.lat * Math.PI / 180)];
 }
 const PLANE = 'M0,-17 L2.6,-11 L2.6,-4 L16,4 L16,7.5 L2.6,3.5 L2,12 L6,15.5 L6,18 L0,16 L-6,18 L-6,15.5 L-2,12 L-2.6,3.5 L-16,7.5 L-16,4 L-2.6,-4 L-2.6,-11 Z';
-const HELI = 'M0,-11 a6,8 0 1,1 -.01,0 M-1.3,4 L-1.3,17 L1.3,17 L1.3,4 Z M-6,15 L6,15 L6,17.5 L-6,17.5 Z';
+// helicopter seen from above, nose up: body, tail boom, tail rotor, and a spinning two-blade main rotor
+const HELI_BODY = 'M0,-10 C4.2,-10 4.8,-4 4.3,1 C3.9,4.2 2.2,6 0,6 C-2.2,6 -3.9,4.2 -4.3,1 C-4.8,-4 -4.2,-10 0,-10 Z ' +
+                  'M-1.2,5 L1.2,5 L1.2,15 L-1.2,15 Z M-4.5,14.2 L4.5,14.2 L4.5,16.8 L-4.5,16.8 Z';
+const HELI_ROTOR = '<g transform="translate(0,-3)"><g class="rotor">' +
+  '<path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#f2f6fa" fill-opacity=".9" stroke="#000" stroke-width="1.2"/>' +
+  '<circle r="3" fill="#f2f6fa" stroke="#000" stroke-width="1.2"/></g></g>';
 
 function tDraw() {
   if (!tGeo) return;
@@ -2316,11 +2323,12 @@ function tDraw() {
     const [lat, lon] = tNow(a), [x, y] = g.xy(lat, lon);
     if (x < -40 || y < -40 || x > g.W + 40 || y > g.H + 40) return;
     const col = a.emergency ? '#ff2a2a' : altColor(a.alt), sel = a.hex === tSel, sc = (sel ? 1.25 : 1) * H / 11;
-    const shape = /helicopter/i.test(a.cat + ' ' + a.typeName) ? HELI : PLANE;
+    const heli = /helicopter/i.test(a.cat + ' ' + a.typeName);
     svg += `<g class="ac${a.emergency ? ' emerg' : ''}" data-hex="${a.hex}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">` +
       `<circle r="${4 * H}" fill="transparent"/>` +
       (sel ? `<circle class="sel-ring" r="${3.2 * H}"/>` : '') +
-      `<path d="${shape}" fill="${col}" stroke="#000" stroke-width="1.6" transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"/>`;
+      (heli ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"><path d="${HELI_BODY}" fill="${col}" stroke="#000" stroke-width="1" transform="scale(1.5)"/>${a.alt === 'ground' ? HELI_ROTOR.replace(' class="rotor"', ' transform="rotate(45)"') : HELI_ROTOR}</g>`
+            : `<path d="${PLANE}" fill="${col}" stroke="#000" stroke-width="1.6" transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"/>`);
     if (labelled.has(a.hex)) {
       const lx = labelled.get(a.hex) * 2.6 * H, an = lx < 0 ? ' text-anchor="end"' : '';
       svg += `<text class="lbl1" x="${lx}" y="${-.4 * H}"${an}>${esc(nameOf(a))}</text>` +
