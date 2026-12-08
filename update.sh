@@ -3,7 +3,7 @@
 #   ~/lakewatch/update.sh        get the latest version
 #   ~/lakewatch/update.sh undo   go back to the previous version
 
-URL="https://raw.githubusercontent.com/mdlong754/lakewatch/main/lakewatch.py"
+REPO="mdlong754/lakewatch"
 DIR="$HOME/lakewatch"
 cd "$DIR" || { echo "Can't find $DIR"; exit 1; }
 
@@ -16,12 +16,22 @@ if [ "$1" = "undo" ]; then
     cp lakewatch.py.bak lakewatch.py
     echo "Previous version restored. Restarting the display in 5 seconds..."
 else
-    echo "Downloading the latest lakewatch.py..."
-    if ! curl -fsSL -H "Cache-Control: no-cache" "$URL?nocache=$(date +%s)" -o lakewatch.py.new; then
+    # Ask GitHub for the newest commit, then download that exact version.
+    # (The plain "main" link can serve a copy up to 5 minutes old.)
+    SHA=$(curl -fsSL "https://api.github.com/repos/$REPO/commits/main" 2>/dev/null | grep -m1 '"sha"' | cut -d'"' -f4)
+    REF=${SHA:-main}
+    BASE="https://raw.githubusercontent.com/$REPO/$REF"
+    echo "Downloading the latest lakewatch.py (${REF:0:7})..."
+    if ! curl -fsSL "$BASE/lakewatch.py" -o lakewatch.py.new; then
         rm -f lakewatch.py.new
         echo "Download failed (no internet, or the GitHub link changed). Nothing changed."
         exit 1
     fi
+    # keep this script itself current too
+    if curl -fsSL "$BASE/update.sh" -o update.sh.new 2>/dev/null && bash -n update.sh.new 2>/dev/null; then
+        cmp -s update.sh.new update.sh || { mv update.sh.new update.sh; chmod +x update.sh; }
+    fi
+    rm -f update.sh.new
     if ! python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" lakewatch.py.new 2>/dev/null; then
         rm -f lakewatch.py.new
         echo "The downloaded file has an error in it. Nothing changed; the display keeps the old version."
