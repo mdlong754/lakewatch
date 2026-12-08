@@ -8,7 +8,7 @@ A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing eight scre
 4. **Past year** chart
 5. **Hardy, VA weather**: a weather-station style dashboard with the forecast, outdoor temperature, wind, sun and UV, rainfall, barometer, and the date and time
 6. **Radar**: a live, animated weather radar map centered on STB (a red dot just southeast of Hardy) that loops the last 50 minutes, with a time label, a rain-intensity color key, and + / − buttons to zoom in and out
-7. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA) in a retro LCD style. At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
+7. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA). At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
 8. **Air traffic**: live aircraft within 2.5 to 50 nautical miles of the house on a satellite map, with range rings, trails and altitude colors. Tap any plane on the map or in the list for its photo, airline, aircraft type, route, altitude, climb or descent rate, speed, heading, distance from the house and squawk code. A yellow banner appears when a plane is low and close overhead, and a red flashing banner if anyone nearby squawks an emergency. The WX button lays the latest weather radar over the map.
 
 The charts are the site's own images, so they match smithmountainlakelevel.com exactly: the same axes, the labeled lake-level lines on the right (floodplain, boat floats, SeaDoo floats, full pond, normal pond) and the water temperature.
@@ -156,6 +156,10 @@ The Pi also serves a phone version on port 8090: lake level and charts, weather,
 **Alerts on the phone:** open the app from the Home Screen icon, go to Air Traffic, scroll to **Phone alerts** and tap **Turn on alerts**, then Allow. A test notification arrives right away. After that the Pi sends a notification (even when the app is closed) whenever a helicopter or military aircraft is airborne within `ALERT_RANGE_NM`, once per aircraft every 3 hours. Tapping it opens that aircraft. This uses the `python3-cryptography` package (normally already on Raspberry Pi OS; if not: `sudo apt install -y python3-cryptography`).
 
 Private settings such as `PHONE_PIN` and `TEMPEST_TOKEN` belong in `~/lakewatch/local_settings.py`, which update.sh never touches.
+
+## Changing screens
+
+Swipe left or right, or tap the left or right edge of the screen. The edges are hidden buttons: faint arrows show there for a few seconds after any touch, then fade so the screens can use the full width.
 
 ## Getting to the desktop
 
