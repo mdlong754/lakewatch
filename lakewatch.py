@@ -3451,7 +3451,15 @@ function tList() {
 async function tRefresh() {
   try { tData = await api('/api/traffic'); tAt = Date.now(); } catch (e) { return; }
   if (tOn) { tList(); tDraw(); if (tSel) renderSheet(); }
-  checkAlerts();
+  checkAlerts(); clearOldNotifications();
+}
+async function clearOldNotifications() {   // remove lock-screen alerts for aircraft that have left the alert range
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration('/'); if (!reg || !reg.getNotifications) return;
+    const active = new Set((tData ? tData.aircraft : []).filter(alerting).map(a => a.hex));
+    (await reg.getNotifications()).forEach(n => { if (n.tag && !active.has(n.tag)) n.close(); });
+  } catch (e) {}
 }
 function startTraffic() { if (tOn) return; tOn = true; tLayout(); tList(); tRefresh(); tPoll = setInterval(tRefresh, 5000); tTick = setInterval(tDraw, 1000); }
 function stopTraffic() { if (!tOn) return; tOn = false; clearInterval(tPoll); clearInterval(tTick); $('t-base').innerHTML = ''; $('t-wx').innerHTML = ''; }
@@ -3750,7 +3758,10 @@ def push_alert_loop():
         try:
             if ALERT_RANGE_NM and push_subs():
                 now = time.time()
-                for a in get_traffic().get("aircraft", []):
+                planes = get_traffic().get("aircraft", [])
+                active = [a["hex"] for a in planes if a.get("alt") not in (None, "ground") and a["dist"] <= ALERT_RANGE_NM
+                          and ((ALERT_HELICOPTERS and _is_heli(a)) or (ALERT_MILITARY and a.get("kind") == "military"))]
+                for a in planes:
                     heli, mil = _is_heli(a), a.get("kind") == "military"
                     if a.get("alt") in (None, "ground") or a["dist"] > ALERT_RANGE_NM:
                         continue
@@ -3768,7 +3779,7 @@ def push_alert_loop():
                     push_all({"title": f"{what} nearby",
                               "body": f"{name}{' · ' + model if model else ''} — {round(a['dist'])} NM "
                                       f"{compass(a['brg'])[0]} of {RADAR_LABEL}, {alt}{heading}",
-                              "tag": a["hex"], "url": f"/?hex={a['hex']}"})
+                              "tag": a["hex"], "url": f"/?hex={a['hex']}", "active": active})
                 for h in [h for h, t in _push_sent.items() if now - t > 6 * 3600]:
                     del _push_sent[h]
         except Exception as e:
@@ -3782,7 +3793,10 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data.json(); } catch (x) { d = {title: 'Lakewatch', body: e.data ? e.data.text() : ''}; }
   e.waitUntil(self.registration.showNotification(d.title || 'Lakewatch',
-    {body: d.body || '', icon: '/icon-180.png', badge: '/icon-180.png', tag: d.tag, data: {url: d.url || '/'}}));
+    {body: d.body || '', icon: '/icon-180.png', badge: '/icon-180.png', tag: d.tag, data: {url: d.url || '/'}})
+    .then(() => d.active ? self.registration.getNotifications() : [])
+    .then(list => list.forEach(n => { if (n.tag && n.tag !== d.tag && !d.active.includes(n.tag)) n.close(); }))
+    .catch(() => {}));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
