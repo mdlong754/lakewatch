@@ -17,6 +17,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -1032,6 +1033,7 @@ def get_aviation():
 TRAFFIC_FEEDS = ["https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
                  "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}"]
 ROUTE_API = "https://api.adsb.lol/api/0/routeset"
+ROUTE_API2 = "https://api.adsbdb.com/v0/callsign/{cs}"
 PHOTO_API = "https://api.planespotters.net/pub/photos/hex/{hex}"
 
 _traffic = {"t": 0, "data": None}
@@ -1208,6 +1210,45 @@ def _airport(a):
             "name": a.get("name") or "", "city": a.get("location") or ""}
 
 
+def _adsbdb_airport(a):
+    if not a:
+        return None
+    return {"icao": a.get("icao_code") or "", "iata": a.get("iata_code") or "",
+            "name": a.get("name") or "", "city": a.get("municipality") or ""}
+
+
+def route_adsbdb(cs):
+    """adsbdb.com: free callsign -> route lookup. Returns (route, answered)."""
+    try:
+        res = json.loads(http(ROUTE_API2.format(cs=urllib.parse.quote(cs)), timeout=8))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:              # callsign not in the database (common for private flights)
+            return None, True
+        raise
+    resp = res.get("response") if isinstance(res.get("response"), dict) else {}
+    fr = resp.get("flightroute") or {}
+    if fr.get("origin") and fr.get("destination"):
+        return {"from": _adsbdb_airport(fr["origin"]), "to": _adsbdb_airport(fr["destination"]), "via": [],
+                "airline": (fr.get("airline") or {}).get("name") or ""}, True
+    return None, True
+
+
+def route_adsblol(cs, lat, lon):
+    body = json.dumps({"planes": [{"callsign": cs, "lat": lat or 0, "lng": lon or 0}]}).encode()
+    req = urllib.request.Request(ROUTE_API, data=body, headers={"User-Agent": USER_AGENT,
+                                                                 "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        raw = resp.read()
+    if not raw.strip():
+        return None
+    res = json.loads(raw)
+    r = res[0] if isinstance(res, list) and res else None
+    aps = (r or {}).get("_airports") or []
+    if r and len(aps) >= 2 and r.get("plausible", 1):
+        return {"from": _airport(aps[0]), "to": _airport(aps[-1]), "via": [_airport(x) for x in aps[1:-1]]}
+    return None
+
+
 def get_route(callsign, lat, lon):
     cs = (callsign or "").strip().upper()
     if not cs:
@@ -1215,22 +1256,19 @@ def get_route(callsign, lat, lon):
     hit = _route_cache.get(cs)
     if hit and time.time() - hit[0] < 1800:
         return hit[1]
-    route = None
+    route, answered = None, False
     try:
-        body = json.dumps({"planes": [{"callsign": cs, "lat": lat or 0, "lng": lon or 0}]}).encode()
-        req = urllib.request.Request(ROUTE_API, data=body, headers={"User-Agent": USER_AGENT,
-                                                                     "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            res = json.loads(resp.read())
-        r = res[0] if isinstance(res, list) and res else None
-        aps = (r or {}).get("_airports") or []
-        if r and len(aps) >= 2 and r.get("plausible", 1):
-            route = {"from": _airport(aps[0]), "to": _airport(aps[-1]),
-                     "via": [_airport(x) for x in aps[1:-1]]}
+        route, answered = route_adsbdb(cs)
     except Exception as e:
-        print(f"route lookup for {cs}: {e}", flush=True)
-        return None          # don't remember a failure; try again next tap
-    _route_cache[cs] = (time.time(), route)
+        print(f"route lookup (adsbdb) for {cs}: {e}", flush=True)
+    if not route:
+        try:
+            route = route_adsblol(cs, lat, lon)
+            answered = True
+        except Exception as e:
+            print(f"route lookup (adsb.lol) for {cs}: {e}", flush=True)
+    if answered:                       # remember the answer; after a network error, try again next tap
+        _route_cache[cs] = (time.time(), route)
     return route
 
 
@@ -2383,9 +2421,9 @@ function tRenderDetail() {
       <div class="dclose" id="t-close">✕</div></div>
     <div class="dbody">
       <div><div class="dtitle"><b style="color:${p.emergency ? '#ff4d4d' : '#fff'}">${esc(nameOf(p))}</b>${p.reg && p.reg !== p.flight ? `<span class="reg">${esc(p.reg)}</span>` : ''}</div>
-        <div class="dsub">${esc([p.airline, p.typeName || p.type || p.cat].filter(Boolean).join(' · ') || 'Aircraft ' + p.hex.toUpperCase())}</div></div>
+        <div class="dsub">${esc([p.airline || (r && r.airline), p.typeName || p.type || p.cat].filter(Boolean).join(' · ') || 'Aircraft ' + p.hex.toUpperCase())}</div></div>
       ${r && r.from && r.to ? `<div class="droute">${ap(r.from, 'from')}<div class="arrow">→</div>${ap(r.to, 'to')}</div>`
-        : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : 'No flight plan route available'}</div>`}
+        : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : 'Route not published'}</div>`}
       <div class="dgrid">
         <div><small>ALTITUDE</small><b style="color:${altColor(p.alt)}">${fmtAlt(p.alt)}</b></div>
         <div><small>VERTICAL</small><b>${vr}</b></div>
