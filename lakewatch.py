@@ -1538,8 +1538,8 @@ PAGE = r"""<!doctype html>
 
   #t-panel { position:absolute; left:68vw; right:7.2vw; top:2vh; bottom:6.5vh; display:flex; flex-direction:column;
     background:#0b131c; border:.2vh solid #2f5f8f; border-radius:1.2vh; overflow:hidden; color:#e8f0f8; }
-  .tseg { display:flex; margin:1.2vh .9vw; border:.2vh solid #2f5f8f; border-radius:1vh; overflow:hidden; flex:none; }
-  .tseg button { flex:1 1 0; padding:1.1vh .3vw .9vh; background:transparent; color:#8fd0ff; font-size:1.8vh; font-weight:700; letter-spacing:.04em; line-height:1.1; }
+  .tseg { display:flex; margin:1.2vh .7vw; border:.2vh solid #2f5f8f; border-radius:1vh; overflow:hidden; flex:none; }
+  .tseg button { flex:1 1 0; padding:1.1vh .2vw .9vh; background:transparent; color:#8fd0ff; font-size:1.65vh; font-weight:700; letter-spacing:0; line-height:1.1; }
   .tseg button + button { border-left:.2vh solid #2f5f8f; }
   .tseg button small { display:block; font-size:1.6vh; font-weight:500; color:#9fb3c8; letter-spacing:0; margin-top:.2vh; }
   .tseg button.on { background:#2f6fb0; color:#fff; }
@@ -2261,7 +2261,7 @@ const getDetails = window.getDetails || (async a => (await fetch(
   `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
 var tRange = 10, tWx = false, tActive = false, tPoll = null, tTick = null;   // var: show() can run before this line
 var tData = null, tFetched = 0, tSel = null, tGeo = null, tDetails = {}, tFilter = 'all';
-const T_FILTERS = [['all', 'NEARBY'], ['commercial', 'COMMERCIAL'], ['private', 'PRIVATE']];
+const T_FILTERS = [['all', 'NEARBY'], ['commercial', 'COMMERCIAL'], ['private', 'PRIVATE'], ['military', 'MILITARY']];
 const tMatch = a => tFilter === 'all' || a.kind === tFilter;
 if (T_RANGES.includes(TRAF.range)) tRange = TRAF.range;
 
@@ -2406,7 +2406,7 @@ function tRenderList() {
   $('t-count').textContent = `${all.length} aircraft within ${tRange} NM`;
   $('t-seg').innerHTML = T_FILTERS.map(([k, label]) =>
     `<button data-f="${k}" class="${k === tFilter ? 'on' : ''}">${label}<small>${tData ? all.filter(a => k === 'all' || a.kind === k).length : ''}</small></button>`).join('');
-  const list = all.filter(tMatch), what = {all: 'aircraft', commercial: 'commercial flights', private: 'private aircraft'}[tFilter];
+  const list = all.filter(tMatch), what = {all: 'aircraft', commercial: 'commercial flights', private: 'private aircraft', military: 'military aircraft'}[tFilter];
   const max = 9;
   $('t-rows').innerHTML = list.slice(0, max).map(a => `
     <div class="trow2${a.emergency ? ' em' : ''}${a.hex === tSel ? ' sel' : ''}" data-hex="${a.hex}">
