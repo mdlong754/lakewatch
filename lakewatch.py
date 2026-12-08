@@ -3163,6 +3163,11 @@ PHONE_PAGE = r"""<!doctype html>
     <div class="ranges" id="t-range"></div>
     <div class="seg" id="t-seg"></div>
     <div class="card listcard" id="t-list"></div>
+    <div class="card" id="pushcard" style="margin-top:12px">
+      <div class="lbl">Phone alerts</div>
+      <div class="sub" id="pushmsg" style="font-size:14px;margin:6px 0 10px">Get a notification when a helicopter or military aircraft is nearby, even when the app is closed.</div>
+      <div class="seg" style="margin:0"><button id="pushon" class="on">Turn on alerts</button><button id="pushtest" style="display:none">Send a test</button><button id="pushoff" style="display:none">Turn off</button></div>
+    </div>
     <div class="note">Aircraft: adsb.lol &middot; Photos: Planespotters.net, airport-data.com, Wikimedia Commons &middot; Not for navigation</div>
   </section>
 </main>
@@ -3522,12 +3527,62 @@ $('alert').addEventListener('click', e => {
   go('traffic'); openSheet(hex);
 });
 
+// ------------------------------------------------------------------ push notifications
+const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+async function pushSub() { if (!pushOK) return null; const r = await navigator.serviceWorker.getRegistration('/'); return r && r.pushManager.getSubscription(); }
+async function pushUI() {
+  const sub = await pushSub().catch(() => null);
+  $('pushon').style.display = sub ? 'none' : ''; $('pushtest').style.display = sub ? '' : 'none'; $('pushoff').style.display = sub ? '' : 'none';
+  if (!pushOK) $('pushmsg').textContent = standalone ? 'This phone does not support notifications (iOS 16.4 or newer is needed).'
+    : 'To get alerts, add Lakewatch to your Home Screen first (Share \u2192 Add to Home Screen), then open it from there.';
+  else if (sub) $('pushmsg').textContent = `Alerts are on for this phone: helicopters and military aircraft within ${CFG.alertNm} NM.`;
+  else if (Notification.permission === 'denied') $('pushmsg').textContent = 'Notifications are blocked. Turn them on in Settings \u2192 Notifications \u2192 Lakewatch.';
+  $('pushon').disabled = !pushOK;
+}
+$('pushon').onclick = async () => {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return pushUI();
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const key = (await api('/api/push-key')).key;
+    if (!key) { $('pushmsg').textContent = 'The Pi needs one more package for alerts: sudo apt install -y python3-cryptography'; return; }
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((key.length + 3) % 4)), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: raw});
+    await fetch('/api/push-subscribe', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(sub)});
+    await fetch('/api/push-test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(sub)});
+  } catch (e) { $('pushmsg').textContent = 'Could not turn on alerts: ' + e.message; return; }
+  pushUI();
+};
+$('pushtest').onclick = async () => {
+  const sub = await pushSub(); if (!sub) return pushUI();
+  const r = await (await fetch('/api/push-test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(sub)})).json();
+  $('pushmsg').textContent = r.ok ? 'Test sent. It should arrive in a few seconds.' : 'The test could not be sent. Check the Pi has internet.';
+};
+$('pushoff').onclick = async () => {
+  const sub = await pushSub();
+  if (sub) { await fetch('/api/push-unsubscribe', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(sub)}); await sub.unsubscribe(); }
+  pushUI();
+};
+if (pushOK) navigator.serviceWorker.register('/sw.js').catch(() => {});
+pushUI();
+
 // ------------------------------------------------------------------ start
 refresh(); setInterval(refresh, 30000);
 setInterval(() => { if (!tOn) tRefresh(); }, 20000); tRefresh();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); tRefresh(); } });
 let startPane = 'lake'; try { startPane = localStorage.getItem('lw-pane') || 'lake'; } catch (e) {}
-go(TITLES[startPane] ? startPane : 'lake');
+const linkHex = new URLSearchParams(location.search).get('hex');      // opened from an alert notification
+if (linkHex) {
+  history.replaceState(null, '', '/');
+  go('traffic');
+  (async function wait(n) {
+    const a = tData && tData.aircraft.find(p => p.hex === linkHex);
+    if (a) { if (tr < a.dist) { tr = RANGES.find(r => r >= a.dist) || 50; tLayout(); } openSheet(linkHex); }
+    else if (n < 20) setTimeout(() => wait(n + 1), 500);
+  })(0);
+} else go(TITLES[startPane] ? startPane : 'lake');
 </script>
 </body></html>
 """
@@ -3563,11 +3618,186 @@ def phone_token():
     return hmac.new(_phone_secret().encode(), ("pin:" + PHONE_PIN).encode(), hashlib.sha256).hexdigest()
 
 
+# ----------------------------------------------------- phone push alerts ---
+# Web Push (the standard iPhone home-screen apps use since iOS 16.4). Needs the
+# "cryptography" package, which Raspberry Pi OS normally has; if it's missing:
+#   sudo apt install -y python3-cryptography
+PUSH_SUBS_FILE = DATA_DIR / "push_subs.json"
+PUSH_CONTACT = "https://github.com/mdlong754/lakewatch"     # required by Apple's push service
+_push_lock = threading.Lock()
+_push_sent = {}      # hex -> time a push went out for it
+
+
+def _b64u(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def _unb64u(s):
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def _vapid_key():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    f = DATA_DIR / "vapid_private.pem"
+    if f.exists():
+        return serialization.load_pem_private_key(f.read_bytes(), password=None)
+    key = ec.generate_private_key(ec.SECP256R1())
+    f.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                    serialization.NoEncryption()))
+    return key
+
+
+def _point(pub):
+    from cryptography.hazmat.primitives import serialization
+    return pub.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+
+
+def push_public_key():
+    try:
+        return _b64u(_point(_vapid_key().public_key()))
+    except ImportError:
+        return ""
+
+
+def _vapid_header(endpoint):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+    key = _vapid_key()
+    u = urllib.parse.urlparse(endpoint)
+    head = _b64u(json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode())
+    body = _b64u(json.dumps({"aud": f"{u.scheme}://{u.netloc}", "exp": int(time.time()) + 12 * 3600,
+                             "sub": PUSH_CONTACT}, separators=(",", ":")).encode())
+    r, s = decode_dss_signature(key.sign(f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256())))
+    jwt = f"{head}.{body}.{_b64u(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
+    return f"vapid t={jwt}, k={_b64u(_point(key.public_key()))}"
+
+
+def _encrypt(sub, plaintext):
+    """RFC 8291 message encryption (aes128gcm)."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    ua_pub = _unb64u(sub["keys"]["p256dh"])
+    auth = _unb64u(sub["keys"]["auth"])
+    eph = ec.generate_private_key(ec.SECP256R1())
+    as_pub = _point(eph.public_key())
+    shared = eph.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ua_pub))
+    hm = lambda k, m: hmac.new(k, m, hashlib.sha256).digest()
+    ikm = hm(hm(auth, shared), b"WebPush: info\x00" + ua_pub + as_pub + b"\x01")
+    salt = secrets.token_bytes(16)
+    prk = hm(salt, ikm)
+    cek = hm(prk, b"Content-Encoding: aes128gcm\x00\x01")[:16]
+    nonce = hm(prk, b"Content-Encoding: nonce\x00\x01")[:12]
+    ct = AESGCM(cek).encrypt(nonce, plaintext + b"\x02", None)
+    return salt + (4096).to_bytes(4, "big") + bytes([len(as_pub)]) + as_pub + ct
+
+
+def push_subs():
+    try:
+        return json.loads(PUSH_SUBS_FILE.read_text())
+    except Exception:
+        return []
+
+
+def push_save(subs):
+    PUSH_SUBS_FILE.write_text(json.dumps(subs))
+
+
+def send_push(sub, payload):
+    """Returns False if the phone has unsubscribed (so it can be forgotten)."""
+    req = urllib.request.Request(sub["endpoint"], data=_encrypt(sub, json.dumps(payload).encode()), method="POST",
+                                 headers={"TTL": "3600", "Urgency": "high", "Content-Encoding": "aes128gcm",
+                                          "Content-Type": "application/octet-stream",
+                                          "Authorization": _vapid_header(sub["endpoint"])})
+    try:
+        with urllib.request.urlopen(req, timeout=15):
+            return True
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 410):
+            return False
+        print(f"push failed ({e.code}): {e.read()[:200]!r}", flush=True)
+        return True
+
+
+def push_all(payload):
+    with _push_lock:
+        subs = push_subs()
+        keep = []
+        for s in subs:
+            try:
+                ok = send_push(s, payload)
+            except Exception as e:
+                print(f"push error: {e}", flush=True)
+                ok = True
+            if ok:
+                keep.append(s)
+        if len(keep) != len(subs):
+            push_save(keep)
+        return len(keep)
+
+
+def _is_heli(a):
+    return "helicopter" in f"{a.get('cat', '')} {a.get('typeName', '')}".lower()
+
+
+def push_alert_loop():
+    """Watch for helicopters and military aircraft and push one alert per aircraft every 3 hours."""
+    time.sleep(30)
+    while True:
+        try:
+            if ALERT_RANGE_NM and push_subs():
+                now = time.time()
+                for a in get_traffic().get("aircraft", []):
+                    heli, mil = _is_heli(a), a.get("kind") == "military"
+                    if a.get("alt") in (None, "ground") or a["dist"] > ALERT_RANGE_NM:
+                        continue
+                    if not ((ALERT_HELICOPTERS and heli) or (ALERT_MILITARY and mil)):
+                        continue
+                    if now - _push_sent.get(a["hex"], 0) < 3 * 3600:
+                        continue
+                    _push_sent[a["hex"]] = now
+                    what = "Military helicopter" if heli and mil else "Helicopter" if heli else "Military aircraft"
+                    name = a.get("flight") or a.get("reg") or a["hex"].upper()
+                    model = re.sub(r" helicopter$", "", a.get("typeName") or a.get("type") or "", flags=re.I)
+                    alt = "on the ground" if a["alt"] == "ground" else (
+                        f"FL{round(a['alt'] / 100)}" if a["alt"] >= 18000 else f"{a['alt']:,} ft")
+                    heading = f", heading {compass(a['trk'])[0]}" if a.get("trk") is not None else ""
+                    push_all({"title": f"{what} nearby",
+                              "body": f"{name}{' · ' + model if model else ''} — {round(a['dist'])} NM "
+                                      f"{compass(a['brg'])[0]} of {RADAR_LABEL}, {alt}{heading}",
+                              "tag": a["hex"], "url": f"/?hex={a['hex']}"})
+                for h in [h for h, t in _push_sent.items() if now - t > 6 * 3600]:
+                    del _push_sent[h]
+        except Exception as e:
+            print(f"push alerts: {e}", flush=True)
+        time.sleep(30)
+
+
+SW_JS = b"""self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data.json(); } catch (x) { d = {title: 'Lakewatch', body: e.data ? e.data.text() : ''}; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Lakewatch',
+    {body: d.body || '', icon: '/icon-180.png', badge: '/icon-180.png', tag: d.tag, data: {url: d.url || '/'}}));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
+    for (const c of list) { if ('navigate' in c) { c.navigate(url); return c.focus(); } }
+    return self.clients.openWindow(url);
+  }));
+});
+"""
+
+
 _pin_fails = []      # times of recent wrong PINs (shared by everyone, so guessing from many devices doesn't help)
 
 
 class PhoneHandler(Handler):
-    OPEN = {"/manifest.json", "/icon-180.png", "/icon-512.png", "/login"}
+    OPEN = {"/manifest.json", "/icon-180.png", "/icon-512.png", "/login", "/sw.js"}
 
     def _authed(self):
         if not PHONE_PIN:
@@ -3588,6 +3818,8 @@ class PhoneHandler(Handler):
             return self._send(200, "image/png", ICON_512, cache="max-age=86400")
         if path == "/login":
             return self._send(200, "text/html; charset=utf-8", LOGIN_PAGE.replace("__MSG__", "").encode())
+        if path == "/sw.js":
+            return self._send(200, "text/javascript", SW_JS)
         if not self._authed():
             if path.startswith("/api/"):
                 return self._send(401, "application/json", b'{"error":"login"}')
@@ -3603,12 +3835,42 @@ class PhoneHandler(Handler):
                     .replace("__ALERTMIL__", "true" if ALERT_MILITARY else "false")
                     .replace("__SKYICONS__", SKY_JS))
             return self._send(200, "text/html; charset=utf-8", page.encode())
+        if path == "/api/push-key":
+            return self._send(200, "application/json", json.dumps({"key": push_public_key()}).encode())
         if path.startswith(("/api/status", "/api/traffic", "/api/aircraft", "/chart/", "/stock/")):
             return super().do_GET()
         self._send(404, "text/plain", b"not found")
 
     def do_POST(self):
-        if self.path.split("?")[0] != "/login":
+        path = self.path.split("?")[0]
+        if path.startswith("/api/push-"):
+            if not self._authed():
+                return self._send(401, "application/json", b'{"error":"login"}')
+            n = min(int(self.headers.get("Content-Length") or 0), 5000)
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                body = {}
+            with _push_lock:
+                subs = [x for x in push_subs() if x.get("endpoint") != body.get("endpoint")]
+                if path == "/api/push-subscribe" and body.get("endpoint", "").startswith("https://") and body.get("keys"):
+                    subs.append({"endpoint": body["endpoint"], "keys": body["keys"]})
+                    push_save(subs)
+                elif path == "/api/push-unsubscribe":
+                    push_save(subs)
+            if path == "/api/push-test":
+                sub = {"endpoint": body.get("endpoint", ""), "keys": body.get("keys") or {}}
+                try:
+                    ok = sub["endpoint"].startswith("https://") and send_push(sub, {
+                        "title": "Lakewatch alerts are on",
+                        "body": f"You'll get a notice when a helicopter or military aircraft is within {ALERT_RANGE_NM} NM of {RADAR_LABEL}.",
+                        "url": "/"})
+                except Exception as e:
+                    print(f"test push: {e}", flush=True)
+                    ok = False
+                return self._send(200, "application/json", json.dumps({"ok": bool(ok)}).encode())
+            return self._send(200, "application/json", b'{"ok":true}')
+        if path != "/login":
             return self._send(404, "text/plain", b"not found")
         n = min(int(self.headers.get("Content-Length") or 0), 1000)
         pin = (urllib.parse.parse_qs(self.rfile.read(n).decode(errors="ignore")).get("pin") or [""])[0].strip()
@@ -3659,6 +3921,7 @@ def main():
         try:
             ph_srv = ThreadingHTTPServer(("0.0.0.0", PHONE_PORT), PhoneHandler)
             threading.Thread(target=ph_srv.serve_forever, daemon=True).start()
+            threading.Thread(target=push_alert_loop, daemon=True).start()
             print(f"Phone app on port {PHONE_PORT}" + ("" if PHONE_PIN else " (no PIN set)"), flush=True)
         except OSError as e:
             print(f"Couldn't start the phone app on port {PHONE_PORT}: {e}", flush=True)

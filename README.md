@@ -153,6 +153,8 @@ The Pi also serves a phone version on port 8090: lake level and charts, weather,
 2. On an iPhone on the same Wi-Fi, open Safari to `http://STBWeatherStation.local:8090` (use the Pi's name), and enter the PIN.
 3. Tap the Share button, then **Add to Home Screen**. It opens full screen with its own Lakewatch icon. Enter the PIN once more inside the app.
 
+**Alerts on the phone:** open the app from the Home Screen icon, go to Air Traffic, scroll to **Phone alerts** and tap **Turn on alerts**, then Allow. A test notification arrives right away. After that the Pi sends a notification (even when the app is closed) whenever a helicopter or military aircraft is airborne within `ALERT_RANGE_NM`, once per aircraft every 3 hours. Tapping it opens that aircraft. This uses the `python3-cryptography` package (normally already on Raspberry Pi OS; if not: `sudo apt install -y python3-cryptography`).
+
 Private settings such as `PHONE_PIN` and `TEMPEST_TOKEN` belong in `~/lakewatch/local_settings.py`, which update.sh never touches.
 
 ## Getting to the desktop
