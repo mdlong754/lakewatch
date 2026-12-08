@@ -1913,8 +1913,8 @@ PAGE = r"""<!doctype html>
          display:flex; align-items:center; justify-content:center; opacity:.85; z-index:50; }
   .nav:active { background:var(--accent); }
   #prev { left:.8vw; } #next { right:.8vw; }
-  #alert-pop { position:fixed; left:50%; top:2.5vh; transform:translate(-50%,-160%); z-index:60; display:flex; align-items:center; gap:1.2vw;
-    min-width:44vw; max-width:70vw; padding:1.4vh 1.4vw; background:#c8102e; color:#fff; border:.35vh solid #fff; border-radius:1.6vh;
+  #alert-pop { position:fixed; left:50%; top:2vh; transform:translate(-50%,-160%); z-index:60; display:flex; align-items:center; gap:1.8vw;
+    width:86vw; padding:1.4vh 1.6vw; background:#c8102e; color:#fff; border:.35vh solid #fff; border-radius:1.6vh;
     box-shadow:0 1vh 4vh rgba(0,0,0,.6); transition:transform .35s; }
   #alert-pop.show { transform:translate(-50%,0); animation:appulse 1.6s infinite; }
   @keyframes appulse { 0%,100% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 0 rgba(255,60,60,.7); }
@@ -1922,10 +1922,20 @@ PAGE = r"""<!doctype html>
   #ap-icon { width:10vh; height:10vh; flex:none; }
   #ap-icon svg { width:100%; height:100%; }
   #ap-icon .rotor { animation:rotorspin .45s linear infinite; }
-  .ap-text { flex:1; min-width:0; }
-  #ap-title { font-size:2.3vh; font-weight:800; letter-spacing:.14em; }
+  .ap-text { flex:1; min-width:15vw; }
+  #ap-model { font-size:2.2vh; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #ap-title { font-size:2.1vh; font-weight:800; letter-spacing:.12em; white-space:nowrap; }
   #ap-name { font-size:4vh; font-weight:800; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #ap-info { font-size:2.4vh; margin-top:.2vh; }
+  #ap-info { display:flex; gap:1.8vw; flex:none; }
+  #ap-info small { display:block; font-size:1.6vh; letter-spacing:.14em; font-weight:700; opacity:.85; }
+  #ap-info b { display:block; font-size:3.3vh; font-weight:800; white-space:nowrap; line-height:1.15; }
+  #ap-info i { font-style:normal; font-size:2.2vh; font-weight:600; }
+  .ap-dir { display:flex; align-items:center; gap:.9vw; flex:none; padding:0 1.3vw; border-left:.2vh solid rgba(255,255,255,.45);
+    border-right:.2vh solid rgba(255,255,255,.45); }
+  #ap-arrow { width:9vh; height:9vh; }
+  #ap-arrow svg { width:100%; height:100%; }
+  #ap-hdg { font-size:3.3vh; font-weight:800; line-height:1.1; white-space:nowrap; }
+  #ap-rel { font-size:2.2vh; font-weight:600; white-space:nowrap; margin-top:.3vh; }
   .ap-side { display:flex; flex-direction:column; align-items:flex-end; gap:.6vh; flex:none; }
   #ap-x { width:5.5vh; height:5.5vh; line-height:5.5vh; text-align:center; font-size:3vh; border-radius:50%; background:rgba(0,0,0,.3); border:.2vh solid rgba(255,255,255,.7); }
   #ap-more { font-size:1.8vh; font-weight:700; }
@@ -2084,7 +2094,9 @@ PAGE = r"""<!doctype html>
 <button class="nav" id="prev">&#8249;</button>
 <button class="nav" id="next">&#8250;</button>
 <div class="dots" id="dots"></div>
-<div id="alert-pop"><div id="ap-icon"></div><div class="ap-text"><div id="ap-title"></div><div id="ap-name"></div><div id="ap-info"></div></div>
+<div id="alert-pop"><div id="ap-icon"></div><div class="ap-text"><div id="ap-title"></div><div id="ap-name"></div><div id="ap-model"></div></div>
+  <div id="ap-info"></div>
+  <div class="ap-dir"><div id="ap-arrow"></div><div><div id="ap-hdg"></div><div id="ap-rel"></div></div></div>
   <div class="ap-side"><div id="ap-x">&#10005;</div><div id="ap-more"></div><div class="ap-tap">TAP TO VIEW</div></div></div>
 <div class="foot" id="foot"><span id="status"></span></div>
 <div class="screen" id="s-traffic">
@@ -2811,9 +2823,23 @@ function checkAlerts() {
     : `<svg viewBox="-24 -24 48 48"><circle r="21" fill="none" stroke="#fff" stroke-width="3"/>` +
       `<path d="M0,-17 L4,-5.5 L16.2,-5.3 L6.5,2 L10,13.8 L0,6.8 L-10,13.8 L-6.5,2 L-16.2,-5.3 L-4,-5.5 Z" fill="#fff"/></svg>`;
   $('ap-title').textContent = (mil && heli ? 'MILITARY HELICOPTER' : heli ? 'HELICOPTER' : 'MILITARY AIRCRAFT') + ' NEARBY';
-  $('ap-name').textContent = [nameOf(a), (a.typeName || a.type || '').replace(/ helicopter$/i, '')].filter(Boolean).join(' \u00B7 ');
-  $('ap-info').textContent = `${nmTxt(a.dist)} NM ${cmp16(a.brg)} of ${TRAF.label} \u00B7 ${fmtAlt(a.alt)}${a.gs ? ' \u00B7 ' + Math.round(a.gs) + ' kt' : ''}`;
+  $('ap-name').textContent = nameOf(a);
+  $('ap-model').textContent = [(a.typeName || a.type || '').replace(/ helicopter$/i, ''), a.airline].filter(Boolean).join(' \u00B7 ');
+  $('ap-info').innerHTML = [[`FROM ${esc(TRAF.label)}`, `${nmTxt(a.dist)}<i> NM ${cmp16(a.brg)}</i>`],
+    ['ALTITUDE', a.alt >= 18000 ? fmtAltShort(a.alt) : (a.alt || 0).toLocaleString() + '<i> ft</i>'],
+    ['SPEED', a.gs ? Math.round(a.gs * 1.15078) + '<i> mph</i>' : '---']]
+    .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
   $('ap-more').textContent = list.length > 1 ? `+${list.length - 1} more` : '';
+  // direction of travel, and whether it is closing on the house
+  if (a.trk != null) {
+    const toHome = (a.brg + 180) % 360, off = Math.abs(((a.trk - toHome) % 360 + 540) % 360 - 180);
+    $('ap-arrow').innerHTML = `<svg viewBox="-24 -24 48 48"><circle r="22" fill="rgba(0,0,0,.25)" stroke="#fff" stroke-width="2"/>` +
+      `<text y="-14.5" text-anchor="middle" font-size="7" font-weight="700" fill="#fff">N</text>` +
+      `<path d="M0,-15 L8,8 L0,3 L-8,8 Z" fill="#fff" transform="rotate(${a.trk})"/></svg>`;
+    $('ap-hdg').textContent = `Heading ${cmp16(a.trk)}`;
+    $('ap-rel').textContent = off < 45 ? `\u25B6 Toward ${TRAF.label}` : off > 135 ? `Moving away from ${TRAF.label}` : `Passing by ${TRAF.label}`;
+    $('alert-pop').querySelector('.ap-dir').style.display = '';
+  } else $('alert-pop').querySelector('.ap-dir').style.display = 'none';
   box.classList.add('show');
 }
 async function alertPoll() {   // keeps watching while other screens are showing
