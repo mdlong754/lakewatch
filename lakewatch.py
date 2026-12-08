@@ -1673,57 +1673,57 @@ PAGE = r"""<!doctype html>
                 align-items:stretch; justify-items:stretch; }
   .wp { border:.25vh solid #7fb2e5; border-radius:.6vh; padding:.9vh .8vw; position:relative;
         display:flex; flex-direction:column; justify-content:space-between; min-width:0; min-height:0; }
-  .wp h3 { font-size:2.3vh; font-weight:700; text-align:center; color:#fff; margin-bottom:.4vh; }
-  .wl { font-size:2.05vh; font-weight:700; color:#fff; }
-  .wv { font-size:3.5vh; color:#d6e6ff; }
-  .ws { font-size:1.9vh; color:#d6e6ff; }
+  .wp h3 { font-size:2.9vh; font-weight:700; text-align:center; color:#fff; margin-bottom:.4vh; }
+  .wl { font-size:2.6vh; font-weight:700; color:#fff; }
+  .wv { font-size:4.6vh; color:#d6e6ff; }
+  .ws { font-size:2.4vh; color:#d6e6ff; }
   .blue { color:#4ea4ff !important; } .red { color:#ff6f6f !important; } .orange { color:#ffb24a !important; }
   .green { color:#6bf08f !important; } .yellowgreen { color:#c8f04a !important; }
   .cols { display:flex; justify-content:space-around; align-items:flex-start; text-align:center; }
   .cols > div { flex:1; }
   /* forecast */
   .fc-top { display:flex; gap:.6vw; }
-  .fc-top .icon { width:10vh; height:10vh; flex:0 0 auto; }
+  .fc-top .icon { width:12vh; height:12vh; flex:0 0 auto; }
   .fc-cond { display:flex; flex-direction:column; flex:1.1; }
   .fc-cond .row2 { display:flex; align-items:center; gap:.6vw; margin-top:.6vh; }
-  .fc-cond .txt { font-size:2.3vh; color:#d6e6ff; line-height:1.3; }
+  .fc-cond .txt { font-size:2.9vh; color:#d6e6ff; line-height:1.3; }
   .fc-wind { flex:1; text-align:center; }
   .fc-bottom { display:flex; text-align:center; }
   .fc-bottom > div { flex:1; }
-  .fc-lh { font-size:2.1vh; font-weight:700; margin-top:.3vh; }
-  .fc-for { position:absolute; right:.8vw; bottom:.6vh; font-size:1.7vh; color:#d6e6ff; }
+  .fc-lh { font-size:2.7vh; font-weight:700; margin-top:.3vh; }
+  .fc-for { position:absolute; right:.8vw; bottom:.6vh; font-size:2.1vh; color:#d6e6ff; }
   /* temperature */
-  .bigtemp { font-size:13vh; line-height:1; text-align:center; color:#6bf08f; }
-  .tbar { display:flex; align-items:center; gap:.6vw; font-size:1.9vh; margin:0 .4vw; }
+  .bigtemp { font-size:15vh; line-height:1; text-align:center; color:#6bf08f; }
+  .tbar { display:flex; align-items:center; gap:.6vw; font-size:2.4vh; margin:0 .4vw; }
   .tbar .track { flex:1; height:1.1vh; border-radius:.6vh; position:relative;
                  background:linear-gradient(90deg,#4ea4ff,#7ff0ff 35%,#fff59a 65%,#ff8f5e); }
   .tbar .dot { position:absolute; top:50%; width:1.4vh; height:1.4vh; border-radius:50%; background:#fff;
                border:.25vh solid #333; transform:translate(-50%,-50%); }
   .trow { display:flex; text-align:center; }
   .trow > div { flex:1; }
-  .trow .wv { font-size:3.3vh; }
-  #t-hr { font-size:2.7vh; white-space:nowrap; align-self:center; }
+  .trow .wv { font-size:4.2vh; }
+  #t-hr { font-size:3.2vh; white-space:nowrap; align-self:center; }
   .trow { align-items:center; }
   /* wind */
   .wind-wrap { flex:1; position:relative; min-height:0; }
   .wind-wrap svg { position:absolute; inset:0; width:100%; height:100%; }
-  .wind-corner { position:absolute; font-size:1.9vh; text-align:center; line-height:1.25; }
-  .wind-side { position:absolute; top:50%; transform:translateY(-50%); text-align:center; font-size:3.4vh; color:#d6e6ff; line-height:1.15; }
+  .wind-corner { position:absolute; font-size:2.4vh; text-align:center; line-height:1.25; }
+  .wind-side { position:absolute; top:50%; transform:translateY(-50%); text-align:center; font-size:4.4vh; color:#d6e6ff; line-height:1.15; }
   /* solar */
-  .uvbadge { display:inline-block; font-size:1.9vh; font-weight:700; color:#000; padding:.2vh .5vw; border-radius:.4vh; vertical-align:middle; margin-left:.3vw; }
+  .uvbadge { display:inline-block; font-size:2.4vh; font-weight:700; color:#000; padding:.2vh .5vw; border-radius:.4vh; vertical-align:middle; margin-left:.3vw; }
   .sunbar { position:relative; height:1.2vh; margin:1.6vh .3vw .8vh; border-radius:.3vh;
             background:linear-gradient(90deg,#3a5f9a 0 6%,#4ea4ff 6% 94%,#3a5f9a 94%); }
-  .sunbar .sun { position:absolute; top:50%; transform:translate(-50%,-50%); font-size:3vh; color:#ffd23a; line-height:1; }
+  .sunbar .sun { position:absolute; top:50%; transform:translate(-50%,-50%); font-size:3.6vh; color:#ffd23a; line-height:1; }
   /* rain */
   .rain-wrap { display:flex; flex:1; min-height:0; }
   .rain-grid { flex:1; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; text-align:center; align-items:center; }
   .rain-tube { width:5.5vw; position:relative; }
   .rain-tube svg { position:absolute; inset:0; width:100%; height:100%; }
-  .rain-foot { display:flex; justify-content:space-between; font-size:1.9vh; color:#d6e6ff; padding:0 .6vw; }
+  .rain-foot { display:flex; justify-content:space-between; font-size:2.4vh; color:#d6e6ff; padding:0 .6vw; }
   .rainbox { display:flex; flex-direction:column; min-height:0; }
   .rainbox .wp { flex:0 0 72%; }
   .clock { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
-           font-size:3.1vh; color:#fff; line-height:1.25; }
+           font-size:3.8vh; color:#fff; line-height:1.25; }
   /* barometer */
   .baro-wrap { flex:1; position:relative; min-height:0; margin-top:.6vh; }
   .baro-wrap svg { position:absolute; inset:0; width:100%; height:100%; }
@@ -1731,10 +1731,11 @@ PAGE = r"""<!doctype html>
          text-transform:uppercase; padding:.15vh .5vw; border-radius:.5vh; background:#000; line-height:1.4; }
   .src.station { background:#1f7a3f; color:#eafff0; border:.15vh solid #1f7a3f; }
   .src.model { border:.15vh solid #c9922e; color:#ffc76b; }
-  .lightning { font-size:2.1vh; color:#ffd23a; margin-top:.6vh; }
+  #b-tr { white-space:nowrap; font-size:2.1vh; }
+  .lightning { font-size:2.6vh; color:#ffd23a; margin-top:.6vh; }
   .dot { display:inline-block; width:1.3vh; height:1.3vh; border-radius:50%; margin-right:.5vw; vertical-align:middle; }
   .dot.ok { background:#3fd46b; box-shadow:0 0 .8vh #3fd46b; } .dot.warn { background:#ffb24a; } .dot.info { background:#7fb2e5; }
-  .wfoot { position:fixed; bottom:1.4vh; font-size:2vh; color:#d6e6ff; }
+  .wfoot { position:fixed; bottom:1.4vh; font-size:2.2vh; color:#d6e6ff; }
   .wfoot.left { left:2.8vw; } .wfoot.right { right:2.8vw; }
   .wfoot span { border:.2vh solid #2f5f8f; background:#0b2340; border-radius:.6vh; padding:.4vh 1vw; }
 
@@ -2049,7 +2050,7 @@ PAGE = r"""<!doctype html>
       <div><div class="wl">High</div><div class="ws red" id="b-hi"></div><div class="ws" id="b-hit"></div></div>
       <div><div class="wl">Trend</div><div class="ws orange" id="b-tw"></div><div class="ws" id="b-tr"></div></div></div>
     <div class="ws" style="text-align:center;margin-top:.5vh" id="b-out"></div>
-    <div class="baro-wrap"><svg viewBox="0 0 300 170" preserveAspectRatio="xMidYMid meet" id="baro-svg"></svg></div>
+    <div class="baro-wrap"><svg viewBox="0 0 300 186" preserveAspectRatio="xMidYMid meet" id="baro-svg"></svg></div>
   </div>
   <div class="wfoot left"><span id="w-moon"></span></div>
   <div class="wfoot right"><span id="w-place"></span></div>
@@ -2346,7 +2347,7 @@ function mercPx(lat, lon, z) {
   const n = 256 * 2 ** z, s = Math.sin(lat * Math.PI / 180);
   return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
 }
-function fillTiles(el, urlFor) {
+function fillTiles(el, urlFor, fbFor) {
   const W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight, T = 256 * R_SCALE, n = 2 ** rz;
   const [cx, cy] = mercPx(RADAR.lat, RADAR.lon, rz).map(v => v * R_SCALE);
   const ox = cx - W / 2, oy = cy - H / 2;
@@ -2355,19 +2356,29 @@ function fillTiles(el, urlFor) {
     if (ty < 0 || ty >= n) continue;
     for (let tx = Math.floor(ox / T); tx <= Math.floor((ox + W) / T); tx++) {
       const x = ((tx % n) + n) % n;
-      html += `<img src="${urlFor(rz, x, ty)}" style="left:${Math.round(tx * T - ox)}px;top:${Math.round(ty * T - oy)}px;width:${T}px;height:${T}px" alt="">`;
+      const fb = fbFor ? ` data-fb="${fbFor(rz, x, ty)}" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb=''}"` : '';
+      html += `<img src="${urlFor(rz, x, ty)}"${fb} style="left:${Math.round(tx * T - ox)}px;top:${Math.round(ty * T - oy)}px;width:${T}px;height:${T}px" alt="">`;
     }
   }
   el.innerHTML = html;
 }
 const usgs = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/${z}/${y}/${x}`;
+// NOAA MRMS composite: quality-controlled, so birds, insects and ground clutter are filtered out.
+// If an MRMS tile isn't available, that tile falls back to the raw NEXRAD mosaic.
+const TILECACHE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/';
+function mrmsLayer(t) {
+  const p = n => String(n).padStart(2, '0');
+  return `mrms::lcref-${t.getUTCFullYear()}${p(t.getUTCMonth() + 1)}${p(t.getUTCDate())}${p(t.getUTCHours())}${p(t.getUTCMinutes())}`;
+}
 const radarUrl = (off, stamp) => (z, x, y) =>
+  `${TILECACHE}${mrmsLayer(new Date(stamp - off * 60000))}/${z}/${x}/${y}.png`;
+const radarFb = (off, stamp) => (z, x, y) =>
   `${IEM}${off ? '-m' + String(off).padStart(2, '0') + 'm' : ''}/${z}/${x}/${y}.png?v=${stamp}`;
 
 function drawRadarFrames() {
-  const stamp = rValid ? rValid.getTime() : Date.now();
+  const stamp = (rValid || mrmsNow()).getTime();
   $('r-frames').innerHTML = R_OFFSETS.map(() => '<div class="layer frame"></div>').join('');
-  [...$('r-frames').children].forEach((el, i) => fillTiles(el, radarUrl(R_OFFSETS[i], stamp)));
+  [...$('r-frames').children].forEach((el, i) => fillTiles(el, radarUrl(R_OFFSETS[i], stamp), radarFb(R_OFFSETS[i], stamp)));
   $('r-prog').innerHTML = R_OFFSETS.map(() => '<span></span>').join('');
 }
 function drawMap() {
@@ -2395,16 +2406,11 @@ function animate() {
   const last = rFrame === R_OFFSETS.length - 1;
   rAnim = setTimeout(() => { showFrame(last ? 0 : rFrame + 1); animate(); }, last ? 2500 : 650);
 }
+const mrmsNow = () => new Date(Math.floor((Date.now() - 6 * 60000) / 120000) * 120000);   // newest MRMS scan, allowing for processing time
 async function pollRadar() {
-  try {
-    const j = await (await fetch('https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json', {cache: 'no-store'})).json();
-    const v = new Date(j.meta.valid);
-    $('r-msg').style.display = 'none';
-    if (!rValid || v.getTime() !== rValid.getTime()) { rValid = v; drawRadarFrames(); showFrame(rFrame); }
-  } catch (e) {
-    $('r-msg').style.display = 'block';
-    if (!$('r-frames').children.length) drawRadarFrames();
-  }
+  const v = mrmsNow();
+  $('r-msg').style.display = navigator.onLine === false ? 'block' : 'none';
+  if (!rValid || v.getTime() - rValid.getTime() >= 4 * 60000) { rValid = v; drawRadarFrames(); showFrame(rFrame); }
 }
 function startRadar() {
   if (rActive) return;
@@ -2597,7 +2603,7 @@ function tTiles(el, urlFor) {
   el.innerHTML = html;
 }
 const imagery = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`;
-const wxTile = (z, x, y) => `${IEM}/${z}/${x}/${y}.png?v=${Math.floor(Date.now() / 300000)}`;
+const wxTile = (z, x, y) => `${TILECACHE}${mrmsLayer(mrmsNow())}/${z}/${x}/${y}.png`;
 
 function tLayout() {
   tGeo = tGeometry();
@@ -3317,13 +3323,13 @@ function mercPx(lat, lon, z) {
   const n = 256 * 2 ** z, s = Math.sin(lat * Math.PI / 180);
   return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
 }
-function tiles(el, z, scale, urlFor, W, H) {
+function tiles(el, z, scale, urlFor, W, H, fbFor) {
   const T = 256 * scale, n = 2 ** z, [cx, cy] = mercPx(CFG.lat, CFG.lon, z).map(v => v * scale), ox = cx - W / 2, oy = cy - H / 2;
   let html = '';
   for (let ty = Math.floor(oy / T); ty <= Math.floor((oy + H) / T); ty++) {
     if (ty < 0 || ty >= n) continue;
     for (let tx = Math.floor(ox / T); tx <= Math.floor((ox + W) / T); tx++)
-      html += `<img src="${urlFor(z, ((tx % n) + n) % n, ty)}" style="left:${(tx * T - ox).toFixed(1)}px;top:${(ty * T - oy).toFixed(1)}px;width:${Math.ceil(T) + 1}px;height:${Math.ceil(T) + 1}px" alt="">`;
+      html += `<img src="${urlFor(z, ((tx % n) + n) % n, ty)}"${fbFor ? ` data-fb="${fbFor(z, ((tx % n) + n) % n, ty)}" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb=''}"` : ''} style="left:${(tx * T - ox).toFixed(1)}px;top:${(ty * T - oy).toFixed(1)}px;width:${Math.ceil(T) + 1}px;height:${Math.ceil(T) + 1}px" alt="">`;
   }
   el.innerHTML = html;
 }
@@ -3337,10 +3343,11 @@ let rz = CFG.rzoom, rOn = false, rAnim = null, rFrame = 5, rValid = null, rPoll 
 function drawRadar() {
   const el = $('rmap'), W = el.clientWidth, H = el.clientHeight;
   tiles($('r-base'), rz, 1, topo, W, H);
-  const stamp = rValid ? rValid.getTime() : Math.floor(Date.now() / 300000);
+  const stamp = (rValid || mrmsNow()).getTime();
   $('r-frames').innerHTML = OFFS.map(() => '<div class="layer frame"></div>').join('');
   [...$('r-frames').children].forEach((f, i) =>
-    tiles(f, rz, 1, (z, x, y) => `${IEM}${OFFS[i] ? '-m' + String(OFFS[i]).padStart(2, '0') + 'm' : ''}/${z}/${x}/${y}.png?v=${stamp}`, W, H));
+    tiles(f, rz, 1, (z, x, y) => `${TILECACHE}${mrmsLayer(new Date(stamp - OFFS[i] * 60000))}/${z}/${x}/${y}.png`, W, H,
+          (z, x, y) => `${IEM}${OFFS[i] ? '-m' + String(OFFS[i]).padStart(2, '0') + 'm' : ''}/${z}/${x}/${y}.png?v=${stamp}`));
   $('r-prog').innerHTML = OFFS.map(() => '<span></span>').join('');
   showFrame(rFrame);
 }
@@ -3352,12 +3359,15 @@ function showFrame(i) {
   $('r-time').textContent = t ? tm(t) + (i === OFFS.length - 1 ? ' · latest' : '') : (OFFS[i] ? `-${OFFS[i]} min` : 'Latest');
 }
 function animate() { clearTimeout(rAnim); const last = rFrame === OFFS.length - 1; rAnim = setTimeout(() => { showFrame(last ? 0 : rFrame + 1); animate(); }, last ? 2500 : 650); }
+const TILECACHE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/';
+function mrmsLayer(t) {
+  const p = n => String(n).padStart(2, '0');
+  return `mrms::lcref-${t.getUTCFullYear()}${p(t.getUTCMonth() + 1)}${p(t.getUTCDate())}${p(t.getUTCHours())}${p(t.getUTCMinutes())}`;
+}
+const mrmsNow = () => new Date(Math.floor((Date.now() - 6 * 60000) / 120000) * 120000);
 async function pollRadar() {
-  try {
-    const j = await (await fetch('https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json', {cache: 'no-store'})).json();
-    const v = new Date(j.meta.valid);
-    if (!rValid || v.getTime() !== rValid.getTime()) { rValid = v; drawRadar(); }
-  } catch (e) { if (!$('r-frames').children.length) drawRadar(); }
+  const v = mrmsNow();
+  if (!rValid || v.getTime() - rValid.getTime() >= 4 * 60000) { rValid = v; drawRadar(); }
 }
 function startRadar() { if (rOn) return; rOn = true; $('r-lbl').textContent = CFG.label; rFrame = 5; drawRadar(); pollRadar(); animate(); rPoll = setInterval(pollRadar, 300000); }
 function stopRadar() { if (!rOn) return; rOn = false; clearTimeout(rAnim); clearInterval(rPoll); $('r-frames').innerHTML = ''; }
@@ -3402,7 +3412,8 @@ let G = null;
 function tLayout() {
   G = geo();
   tiles($('t-base'), G.z, G.s, imagery, G.W, G.H);
-  if (tWx) tiles($('t-wx'), G.z, G.s, (z, x, y) => `${IEM}/${z}/${x}/${y}.png?v=${Math.floor(Date.now() / 300000)}`, G.W, G.H); else $('t-wx').innerHTML = '';
+  if (tWx) tiles($('t-wx'), G.z, G.s, (z, x, y) => `${TILECACHE}${mrmsLayer(mrmsNow())}/${z}/${x}/${y}.png`, G.W, G.H,
+                 (z, x, y) => `${IEM}/${z}/${x}/${y}.png?v=${Math.floor(Date.now() / 300000)}`); else $('t-wx').innerHTML = '';
   $('t-range').innerHTML = RANGES.map(r => `<button data-r="${r}" class="${r === tr ? 'on' : ''}">${r} NM</button>`).join('') + `<button class="wx ${tWx ? 'on' : ''}" data-wx="1">WX</button>`;
   tDraw();
 }
