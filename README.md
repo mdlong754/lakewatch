@@ -1,6 +1,6 @@
 # Smith Mountain Lake level display
 
-A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing seven screens you flip through:
+A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing eight screens you flip through:
 
 1. **Lake level** (shown first): the latest level, whether it's rising or falling and how fast (ft/hr and in/hr), the date and time of the reading, full pond (795.00 ft) with how far the lake is above or below it, and the water temperature with its hourly trend
 2. **Past week** chart
@@ -9,12 +9,15 @@ A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing seven scre
 5. **Hardy, VA weather**: a weather-station style dashboard with the forecast, outdoor temperature, wind, sun and UV, rainfall, barometer, and the date and time
 6. **Radar**: a live, animated weather radar map centered on STB (a red dot just southeast of Hardy) that loops the last 50 minutes, with a time label, a rain-intensity color key, and + / − buttons to zoom in and out
 7. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA) in a retro LCD style. At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
+8. **Air traffic**: live aircraft within 2.5 to 50 nautical miles of the house on a satellite map, with range rings, trails and altitude colors. Tap any plane on the map or in the list for its photo, airline, aircraft type, route, altitude, climb or descent rate, speed, heading, distance from the house and squawk code. A yellow banner appears when a plane is low and close overhead, and a red flashing banner if anyone nearby squawks an emergency. The WX button lays the latest weather radar over the map.
 
 The charts are the site's own images, so they match smithmountainlakelevel.com exactly: the same axes, the labeled lake-level lines on the right (floodplain, boat floats, SeaDoo floats, full pond, normal pond) and the water temperature.
 
 To flip between screens, tap the big ‹ › arrows on the sides or swipe left or right. The dots at the bottom show which screen you're on. Ten minutes after the last tap, it goes back to the lake level screen.
 
 The weather screen uses Open-Meteo (open-meteo.com), a free weather service that needs no account. There's no weather station at the house, so these are Open-Meteo's estimates for Hardy, based on weather models and nearby stations, updated every 10 minutes. Rain totals are estimates too, so they can differ from a rain gauge in the yard.
+
+The air traffic screen uses the free adsb.lol community ADS-B network (airplanes.live as a backup), checked every 5 seconds only while that screen is showing. Routes come from adsb.lol and aircraft photos from Planespotters.net. Private planes often have no route, and some aircraft block their identity, so not every plane will have all the details. For fun only, not for navigation.
 
 The aviation screen uses the National Weather Service's Aviation Weather Center (aviationweather.gov), checked every 10 minutes. METARs normally come out once an hour, so the METAR time on screen is usually 0–60 minutes old; it turns red if the report is more than 2 hours old. Density altitude is calculated from the field elevation, altimeter setting and temperature with the standard formula.
 
@@ -162,6 +165,8 @@ All settings are at the top of `lakewatch.py`. Edit the file, then run `sudo sys
 - `AUTO_CYCLE_SEC = 20` makes it flip to the next screen by itself every 20 seconds, like a slideshow. The default is 0, which means it only changes when tapped.
 - `RETURN_TO_DEFAULT_MIN` sets how many minutes after the last tap it goes back to the lake level screen. The default is 10; set it to 0 to stay put.
 - `WEATHER_LAT`, `WEATHER_LON` and `WEATHER_PLACE` set the weather screen's location. They're already set for Hardy.
+- `TRAFFIC_RANGE_NM` is the range the air traffic screen starts at (2.5, 5, 10, 25 or 50).
+- `LOCAL_ADSB_URL` is for an optional ADS-B receiver plugged into the Pi (an RTL-SDR USB stick and antenna running readsb/tar1090, about $40). Set it to the receiver's aircraft.json address and the screen uses your own antenna first, falling back to the internet feed. The header then says "Own ADS-B receiver".
 - `METAR_STATION` sets the airport for screen 7 (default `KROA`, Roanoke). Any US airport code with a weather station works, for example `KLYH` for Lynchburg.
 - `RADAR_LAT`, `RADAR_LON` and `RADAR_LABEL` set where the red dot goes on the radar map and what it's called. The map stays centered on the dot.
 - `RADAR_ZOOM` sets how much area the radar shows: 7 is a wide regional view, 8 (the default) covers about 300 miles across, and 10 is a close-up. The + / − buttons change it temporarily.

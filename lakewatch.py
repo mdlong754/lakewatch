@@ -32,6 +32,10 @@ METAR_STATION = "KROA"                                # airport for the METAR/TA
 RADAR_ZOOM = 8                                        # radar screen zoom: 7 = wide region ... 10 = close-up
 RADAR_LAT, RADAR_LON = 37.19986, -79.77435            # radar map is centered on the red dot here
 RADAR_LABEL = "STB"                                   # name shown next to the red dot
+TRAFFIC_LAT, TRAFFIC_LON = RADAR_LAT, RADAR_LON         # air traffic screen is centered on the house
+TRAFFIC_RANGE_NM = 10                                 # starting range for the air traffic screen (2.5, 5, 10, 25 or 50)
+TRAFFIC_MAX_NM = 50                                   # farthest aircraft fetched
+LOCAL_ADSB_URL = ""            # optional: an ADS-B receiver on the Pi, e.g. "http://localhost/tar1090/data/aircraft.json"
 FULL_POND_FT = 795.00          # Smith Mountain Lake normal full pond (AEP)
 CHECK_EVERY_MIN = 10           # the site itself updates about once an hour
 AUTO_CYCLE_SEC = 0             # flip to the next screen on its own every N seconds (0 = only when tapped)
@@ -1020,6 +1024,241 @@ def get_aviation():
     return {"metar": metar, "taf": periods}
 
 
+# ------------------------------------------------------------ air traffic ---
+# Live aircraft come from the free community ADS-B networks (adsb.lol, with
+# airplanes.live as a backup). If an ADS-B receiver is ever added to the Pi,
+# point LOCAL_ADSB_URL at its aircraft.json and it is used first.
+
+TRAFFIC_FEEDS = ["https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
+                 "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}"]
+ROUTE_API = "https://api.adsb.lol/api/0/routeset"
+PHOTO_API = "https://api.planespotters.net/pub/photos/hex/{hex}"
+
+_traffic = {"t": 0, "data": None}
+_traffic_lock = threading.Lock()
+_trails = {}           # hex -> [(time, lat, lon), ...]
+_route_cache = {}      # callsign -> (time, route or None)
+_photo_cache = {}      # hex -> (time, photo or None)
+
+AIRLINES = {
+    "AAL": "American Airlines", "DAL": "Delta Air Lines", "UAL": "United Airlines", "SWA": "Southwest Airlines",
+    "JBU": "JetBlue", "ASA": "Alaska Airlines", "NKS": "Spirit Airlines", "FFT": "Frontier Airlines",
+    "AAY": "Allegiant Air", "SCX": "Sun Country", "MXY": "Breeze Airways", "HAL": "Hawaiian Airlines",
+    "ENY": "Envoy (American Eagle)", "PDT": "Piedmont (American Eagle)", "JIA": "PSA (American Eagle)",
+    "RPA": "Republic Airways", "SKW": "SkyWest", "EDV": "Endeavor (Delta Connection)",
+    "ASH": "Mesa (United Express)", "GJS": "GoJet", "CPZ": "Compass Airlines", "QXE": "Horizon Air",
+    "FDX": "FedEx", "UPS": "UPS", "GTI": "Atlas Air", "ABX": "ABX Air", "ATN": "Air Transport Intl",
+    "5Y": "Atlas Air", "CKS": "Kalitta Air", "AMF": "Ameriflight", "MTN": "Mountain Air Cargo",
+    "EJA": "NetJets", "LXJ": "Flexjet", "XOJ": "XOJET", "JRE": "JetReady", "TWY": "Solairus",
+    "VJA": "VistaJet", "WWI": "Western Global", "ACA": "Air Canada", "JZA": "Jazz (Air Canada)",
+    "WJA": "WestJet", "BAW": "British Airways", "VIR": "Virgin Atlantic", "DLH": "Lufthansa",
+    "AFR": "Air France", "KLM": "KLM", "IBE": "Iberia", "EIN": "Aer Lingus", "UAE": "Emirates",
+    "QTR": "Qatar Airways", "ETD": "Etihad", "THY": "Turkish Airlines", "AMX": "Aeromexico",
+    "VOI": "Volaris", "CMP": "Copa Airlines", "AVA": "Avianca", "LAN": "LATAM", "ICE": "Icelandair",
+    "RCH": "US Air Force (Air Mobility)", "CNV": "US Navy", "PAT": "US Army", "CGX": "US Coast Guard",
+    "N": "Private",
+}
+AIRCRAFT_TYPES = {
+    "A319": "Airbus A319", "A320": "Airbus A320", "A321": "Airbus A321", "A20N": "Airbus A320neo",
+    "A21N": "Airbus A321neo", "A332": "Airbus A330-200", "A333": "Airbus A330-300", "A339": "Airbus A330-900neo",
+    "A359": "Airbus A350-900", "A388": "Airbus A380", "BCS1": "Airbus A220-100", "BCS3": "Airbus A220-300",
+    "B712": "Boeing 717", "B737": "Boeing 737-700", "B738": "Boeing 737-800", "B739": "Boeing 737-900",
+    "B37M": "Boeing 737 MAX 7", "B38M": "Boeing 737 MAX 8", "B39M": "Boeing 737 MAX 9", "B752": "Boeing 757-200",
+    "B753": "Boeing 757-300", "B762": "Boeing 767-200", "B763": "Boeing 767-300", "B764": "Boeing 767-400",
+    "B744": "Boeing 747-400", "B748": "Boeing 747-8", "B772": "Boeing 777-200", "B77W": "Boeing 777-300ER",
+    "B77L": "Boeing 777-200LR", "B788": "Boeing 787-8", "B789": "Boeing 787-9", "B78X": "Boeing 787-10",
+    "MD11": "McDonnell Douglas MD-11", "CRJ2": "Bombardier CRJ200", "CRJ7": "Bombardier CRJ700",
+    "CRJ9": "Bombardier CRJ900", "CRJX": "Bombardier CRJ1000", "E135": "Embraer ERJ-135", "E145": "Embraer ERJ-145",
+    "E170": "Embraer 170", "E75L": "Embraer 175", "E75S": "Embraer 175", "E190": "Embraer 190", "E195": "Embraer 195",
+    "E290": "Embraer E190-E2", "DH8D": "De Havilland Dash 8-400", "AT76": "ATR 72-600", "AT75": "ATR 72-500",
+    "C172": "Cessna 172 Skyhawk", "C182": "Cessna 182 Skylane", "C152": "Cessna 152", "C150": "Cessna 150",
+    "C206": "Cessna 206", "C208": "Cessna 208 Caravan", "C210": "Cessna 210 Centurion", "C310": "Cessna 310",
+    "C340": "Cessna 340", "C414": "Cessna 414", "C421": "Cessna 421", "C25A": "Cessna Citation CJ2",
+    "C25B": "Cessna Citation CJ3", "C25C": "Cessna Citation CJ4", "C510": "Cessna Citation Mustang",
+    "C525": "Cessna CitationJet", "C560": "Cessna Citation V", "C56X": "Cessna Citation Excel",
+    "C680": "Cessna Citation Sovereign", "C68A": "Cessna Citation Latitude", "C700": "Cessna Citation Longitude",
+    "C750": "Cessna Citation X", "PA28": "Piper Cherokee", "P28A": "Piper Cherokee", "P28R": "Piper Arrow",
+    "P28B": "Piper Dakota", "PA32": "Piper Saratoga", "PA34": "Piper Seneca", "PA44": "Piper Seminole",
+    "PA46": "Piper Malibu", "P46T": "Piper Meridian", "PA18": "Piper Super Cub", "J3": "Piper Cub",
+    "SR20": "Cirrus SR20", "SR22": "Cirrus SR22", "S22T": "Cirrus SR22T", "SF50": "Cirrus Vision Jet",
+    "BE35": "Beechcraft Bonanza", "BE36": "Beechcraft Bonanza", "BE33": "Beechcraft Debonair",
+    "BE58": "Beechcraft Baron", "BE55": "Beechcraft Baron", "BE9L": "Beechcraft King Air 90",
+    "BE20": "Beechcraft King Air 200", "B350": "Beechcraft King Air 350", "BE40": "Beechjet 400",
+    "M20P": "Mooney M20", "M20T": "Mooney M20 Turbo", "DA40": "Diamond DA40", "DA42": "Diamond DA42",
+    "DA62": "Diamond DA62", "TBM7": "Daher TBM 700", "TBM8": "Daher TBM 850", "TBM9": "Daher TBM 900",
+    "PC12": "Pilatus PC-12", "PC24": "Pilatus PC-24", "E50P": "Embraer Phenom 100", "E55P": "Embraer Phenom 300",
+    "E545": "Embraer Legacy 450", "E550": "Embraer Praetor 600", "CL30": "Bombardier Challenger 300",
+    "CL35": "Bombardier Challenger 350", "CL60": "Bombardier Challenger 600", "GLEX": "Bombardier Global Express",
+    "GL5T": "Bombardier Global 5000", "GL7T": "Bombardier Global 7500", "LJ35": "Learjet 35", "LJ45": "Learjet 45",
+    "LJ60": "Learjet 60", "LJ75": "Learjet 75", "GLF4": "Gulfstream IV", "GLF5": "Gulfstream V",
+    "GLF6": "Gulfstream G650", "G280": "Gulfstream G280", "FA50": "Dassault Falcon 50", "FA7X": "Dassault Falcon 7X",
+    "F900": "Dassault Falcon 900", "F2TH": "Dassault Falcon 2000", "HDJT": "HondaJet", "H25B": "Hawker 800",
+    "EC35": "Airbus H135 helicopter", "EC45": "Airbus H145 helicopter", "EC30": "Airbus H130 helicopter",
+    "AS50": "Airbus AS350 helicopter", "B06": "Bell 206 helicopter", "B407": "Bell 407 helicopter",
+    "B429": "Bell 429 helicopter", "R22": "Robinson R22 helicopter", "R44": "Robinson R44 helicopter",
+    "R66": "Robinson R66 helicopter", "S76": "Sikorsky S-76 helicopter", "H60": "Black Hawk helicopter",
+    "A139": "Leonardo AW139 helicopter", "C130": "Lockheed C-130 Hercules", "C30J": "Lockheed C-130J Hercules",
+    "C17": "Boeing C-17 Globemaster III", "C5M": "Lockheed C-5 Galaxy", "K35R": "Boeing KC-135",
+    "KC46": "Boeing KC-46", "F16": "F-16 Fighting Falcon", "F18S": "F/A-18 Super Hornet", "F35": "F-35 Lightning II",
+    "T38": "Northrop T-38 Talon", "T6": "Beechcraft T-6 Texan II", "B52": "Boeing B-52",
+}
+CATEGORY_WORDS = {"A1": "Light aircraft", "A2": "Small aircraft", "A3": "Airliner", "A4": "Large airliner",
+                  "A5": "Heavy jet", "A6": "High performance", "A7": "Helicopter", "B1": "Glider",
+                  "B2": "Balloon", "B4": "Ultralight", "B6": "Drone"}
+
+
+def nm_between(lat1, lon1, lat2, lon2):
+    """Great-circle distance in nautical miles and bearing in degrees from point 1 to point 2."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    dist = 2 * 3440.065 * math.asin(min(1, math.sqrt(a)))
+    brg = math.degrees(math.atan2(math.sin(dl) * math.cos(p2),
+                                  math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)))
+    return dist, (brg + 360) % 360
+
+
+def airline_name(callsign, reg):
+    cs = (callsign or "").strip().upper()
+    if re.fullmatch(r"[A-Z]{3}\d[0-9A-Z]*", cs) and cs[:3] in AIRLINES:
+        return AIRLINES[cs[:3]]
+    if cs.startswith("N") and cs == (reg or "").upper():
+        return "Private"
+    return ""
+
+
+def fetch_traffic_raw():
+    if LOCAL_ADSB_URL:
+        try:
+            raw = json.loads(http(LOCAL_ADSB_URL, timeout=4))
+            return raw.get("aircraft") or raw.get("ac") or [], "RECEIVER"
+        except Exception as e:
+            print(f"local ADS-B receiver not answering: {e}", flush=True)
+    last = None
+    for url in TRAFFIC_FEEDS:
+        try:
+            raw = json.loads(http(url.format(lat=TRAFFIC_LAT, lon=TRAFFIC_LON, nm=TRAFFIC_MAX_NM), timeout=8))
+            return raw.get("ac") or raw.get("aircraft") or [], url.split("/")[2].replace("api.", "")
+        except Exception as e:
+            last = e
+    raise RuntimeError(f"no air traffic feed answered: {last}")
+
+
+def get_traffic():
+    """Aircraft within TRAFFIC_MAX_NM of the house, refreshed at most every few seconds."""
+    with _traffic_lock:
+        now = time.time()
+        if _traffic["data"] and now - _traffic["t"] < 4:
+            return _traffic["data"]
+        try:
+            ac, source = fetch_traffic_raw()
+            err = None
+        except Exception as e:
+            ac, source, err = [], None, str(e)
+            print(f"air traffic: {e}", flush=True)
+            if _traffic["data"] and now - _traffic["t"] < 60:   # ride out a brief outage
+                return _traffic["data"]
+        planes = []
+        for a in ac:
+            lat, lon = a.get("lat"), a.get("lon")
+            if lat is None or lon is None or (a.get("seen_pos") or 0) > 60:
+                continue
+            dist, brg = nm_between(TRAFFIC_LAT, TRAFFIC_LON, lat, lon)
+            if dist > TRAFFIC_MAX_NM:
+                continue
+            hexid = (a.get("hex") or "").lower().lstrip("~")
+            alt = a.get("alt_baro", a.get("alt_geom"))
+            cs = (a.get("flight") or "").strip()
+            reg = (a.get("r") or "").strip()
+            typ = (a.get("t") or "").strip().upper()
+            trail = _trails.setdefault(hexid, [])
+            if not trail or trail[-1][1:] != (lat, lon):
+                trail.append((now, lat, lon))
+            del trail[:-90]
+            sq = str(a.get("squawk") or "")
+            emerg = a.get("emergency") if a.get("emergency") not in (None, "none") else None
+            if sq in ("7500", "7600", "7700"):
+                emerg = emerg or {"7500": "hijack", "7600": "nordo", "7700": "general"}[sq]
+            planes.append({
+                "hex": hexid, "flight": cs, "reg": reg, "type": typ,
+                "typeName": (a.get("desc") or "").title() or AIRCRAFT_TYPES.get(typ, ""),
+                "airline": a.get("ownOp") or airline_name(cs, reg),
+                "cat": CATEGORY_WORDS.get(a.get("category") or "", ""),
+                "alt": alt, "gs": a.get("gs"), "trk": a.get("track", a.get("true_heading")),
+                "vr": a.get("baro_rate", a.get("geom_rate")), "squawk": sq, "emergency": emerg,
+                "lat": lat, "lon": lon, "dist": round(dist, 2), "brg": round(brg),
+                "trail": [[round(p[1], 5), round(p[2], 5)] for p in trail],
+            })
+        for h in [h for h, tr in _trails.items() if now - tr[-1][0] > 180]:   # forget planes gone 3+ min
+            del _trails[h]
+        for tr in _trails.values():
+            while tr and now - tr[0][0] > 600:                               # trails cover the last 10 min
+                tr.pop(0)
+        planes.sort(key=lambda p: p["dist"])
+        data = {"time": now, "source": source, "error": err, "home": [TRAFFIC_LAT, TRAFFIC_LON],
+                "maxNm": TRAFFIC_MAX_NM, "aircraft": planes}
+        _traffic.update(t=now, data=data)
+        return data
+
+
+def _airport(a):
+    if not a:
+        return None
+    return {"icao": a.get("icao") or "", "iata": a.get("iata") or "",
+            "name": a.get("name") or "", "city": a.get("location") or ""}
+
+
+def get_route(callsign, lat, lon):
+    cs = (callsign or "").strip().upper()
+    if not cs:
+        return None
+    hit = _route_cache.get(cs)
+    if hit and time.time() - hit[0] < 1800:
+        return hit[1]
+    route = None
+    try:
+        body = json.dumps({"planes": [{"callsign": cs, "lat": lat or 0, "lng": lon or 0}]}).encode()
+        req = urllib.request.Request(ROUTE_API, data=body, headers={"User-Agent": USER_AGENT,
+                                                                     "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            res = json.loads(resp.read())
+        r = res[0] if isinstance(res, list) and res else None
+        aps = (r or {}).get("_airports") or []
+        if r and len(aps) >= 2 and r.get("plausible", 1):
+            route = {"from": _airport(aps[0]), "to": _airport(aps[-1]),
+                     "via": [_airport(x) for x in aps[1:-1]]}
+    except Exception as e:
+        print(f"route lookup for {cs}: {e}", flush=True)
+        return None          # don't remember a failure; try again next tap
+    _route_cache[cs] = (time.time(), route)
+    return route
+
+
+def get_photo(hexid):
+    if not hexid:
+        return None
+    hit = _photo_cache.get(hexid)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1]
+    photo = None
+    try:
+        res = json.loads(http(PHOTO_API.format(hex=hexid), timeout=8))
+        p = (res.get("photos") or [None])[0]
+        if p:
+            src = (p.get("thumbnail_large") or p.get("thumbnail") or {}).get("src")
+            if src:
+                photo = {"src": src, "by": p.get("photographer") or "", "link": p.get("link") or ""}
+    except Exception as e:
+        print(f"photo lookup for {hexid}: {e}", flush=True)
+        return None
+    _photo_cache[hexid] = (time.time(), photo)
+    return photo
+
+
+def get_aircraft_details(hexid, callsign, lat, lon):
+    return {"hex": hexid, "route": get_route(callsign, lat, lon), "photo": get_photo(hexid)}
+
+
 def update_once():
     """Check the site. Charts are only re-downloaded when a new reading comes out."""
     global _status
@@ -1195,6 +1434,94 @@ PAGE = r"""<!doctype html>
   .wfoot.left { left:7vw; } .wfoot.right { right:7vw; }
   .wfoot span { border:.2vh solid #2f5f8f; background:#0b2340; border-radius:.6vh; padding:.4vh 1vw; }
 
+  /* ---- air traffic screen (screen 8) ---- */
+  #s-traffic { padding:0; background:#04070b; overflow:hidden; }
+  #t-map { position:absolute; left:6.5vw; right:33vw; top:0; bottom:0; overflow:hidden; background:#0a1016; }
+  #t-map .layer { position:absolute; inset:0; }
+  #t-map .layer img { position:absolute; user-select:none; -webkit-user-drag:none; pointer-events:none; }
+  #t-base { filter:brightness(.5) saturate(.75) contrast(1.05); }
+  #t-wx { opacity:.55; display:none; }
+  #t-wx.on { display:block; }
+  #t-svg { position:absolute; inset:0; width:100%; height:100%; }
+  #t-svg text { font-family:inherit; paint-order:stroke; stroke:#000; stroke-width:.45vh; stroke-linejoin:round; }
+  #t-svg .ring { fill:none; stroke:#7fd4ff; stroke-opacity:.45; stroke-width:2; }
+  #t-svg .ringlbl { fill:#9fdcff; font-size:1.9vh; }
+  #t-svg .tick { fill:#cfe9ff; font-size:2.2vh; font-weight:700; }
+  #t-svg .ac { cursor:pointer; }
+  #t-svg .lbl1 { fill:#fff; font-size:2.3vh; font-weight:700; }
+  #t-svg .lbl2 { font-size:2vh; font-weight:600; }
+  #t-svg .apt { fill:#8fe3ff; font-size:1.9vh; font-weight:700; }
+  #t-svg .home { fill:#ff3b30; stroke:#fff; stroke-width:3; }
+  #t-svg .homelbl { fill:#fff; font-size:2.4vh; font-weight:800; }
+  #t-svg .sel-ring { fill:none; stroke:#fff; stroke-width:3; animation:selpulse 1.4s infinite; }
+  @keyframes selpulse { 0%,100% { stroke-opacity:1; } 50% { stroke-opacity:.25; } }
+  #t-svg .emerg path { animation:emflash .8s steps(2) infinite; }
+  @keyframes emflash { 50% { fill:#fff; } }
+  .tbox { position:absolute; background:rgba(8,14,22,.84); border:.2vh solid #2f5f8f; border-radius:1vh; color:#e8f0f8; }
+  #t-head { left:1.2vw; top:1.6vh; padding:1vh 1.1vw; }
+  #t-head .t1 { font-size:2.2vh; letter-spacing:.25em; color:#8fd0ff; font-weight:700; }
+  #t-head .t2 { font-size:3.6vh; font-weight:700; margin-top:.3vh; }
+  #t-head .t3 { font-size:1.9vh; color:#9fb3c8; margin-top:.3vh; }
+  #t-range { left:1.2vw; bottom:2vh; display:flex; overflow:hidden; }
+  #t-range button { min-width:7.4vh; height:6.6vh; padding:0 1vh; font-size:2.6vh; font-weight:700; background:transparent; color:#e8f0f8; }
+  #t-range button + button { border-left:.2vh solid #2f5f8f; }
+  #t-range button.on { background:#2f6fb0; color:#fff; }
+  #t-range button.wx.on { background:#2e8b57; }
+  #t-legend { right:1.2vw; bottom:2vh; padding:.8vh 1vw; font-size:1.7vh; }
+  #t-legend .bar { width:22vh; height:1.3vh; border-radius:.6vh; margin:.6vh 0 .3vh;
+    background:linear-gradient(90deg,#ff7a1a 0%,#ffd400 12%,#5fe05f 28%,#26d7e8 50%,#3b7bff 75%,#d45cff 100%); }
+  #t-legend .ends { display:flex; justify-content:space-between; color:#9fb3c8; }
+  #t-alert { left:1.2vw; top:14.8vh; padding:.8vh 1.1vw; font-size:2.4vh; font-weight:700; display:none; white-space:nowrap; }
+  #t-alert.over { display:block; border-color:#ffd400; color:#ffe680; }
+  #t-alert.emerg { display:block; background:#b3001b; border-color:#fff; color:#fff; animation:emflash2 1s steps(2) infinite; }
+  @keyframes emflash2 { 50% { background:#5a000d; } }
+  #t-msg { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); padding:1.5vh 2vw; font-size:2.8vh; display:none; }
+  #t-attr { position:absolute; left:7vw; bottom:.4vh; font-size:1.4vh; color:#8a9bb0; }
+
+  #t-panel { position:absolute; left:68vw; right:7.2vw; top:2vh; bottom:6.5vh; display:flex; flex-direction:column;
+    background:#0b131c; border:.2vh solid #2f5f8f; border-radius:1.2vh; overflow:hidden; color:#e8f0f8; }
+  #t-list .lh { display:flex; justify-content:space-between; align-items:baseline; padding:1.4vh 1.2vw 1vh; border-bottom:.2vh solid #23405f; }
+  #t-list .lh b { font-size:2.4vh; letter-spacing:.2em; color:#8fd0ff; }
+  #t-list .lh span { font-size:1.9vh; color:#9fb3c8; }
+  .trow2 { display:grid; grid-template-columns:.7vh minmax(0,1fr) auto; column-gap:1vw; align-items:center;
+    padding:1.15vh 1.2vw 1.15vh 0; border-bottom:.15vh solid #16283a; cursor:pointer; }
+  .trow2:active, .trow2.sel { background:#16324f; }
+  .trow2 .bar { align-self:stretch; border-radius:0 .4vh .4vh 0; }
+  .trow2 .c1 { font-size:2.8vh; font-weight:700; line-height:1.1; }
+  .trow2 .c1 small { font-size:1.9vh; font-weight:500; color:#9fb3c8; margin-left:.6vw; }
+  .trow2 .c2 { font-size:1.9vh; color:#9fb3c8; margin-top:.2vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .trow2 .r1 { font-size:2.6vh; font-weight:700; text-align:right; white-space:nowrap; }
+  .trow2 .r2 { font-size:1.9vh; color:#9fb3c8; text-align:right; margin-top:.2vh; white-space:nowrap; }
+  .trow2.em { background:#4d0010; }
+  #t-more { padding:1.2vh 1.2vw; font-size:1.9vh; color:#9fb3c8; }
+  #t-empty { padding:4vh 1.2vw; font-size:2.4vh; color:#9fb3c8; text-align:center; }
+
+  #t-detail { display:none; flex-direction:column; height:100%; }
+  #t-panel.detail #t-list { display:none; }
+  #t-panel.detail #t-detail { display:flex; }
+  .dphoto { position:relative; width:100%; aspect-ratio:16/10; background:#111c27; flex:none; overflow:hidden; }
+  .dphoto img { width:100%; height:100%; object-fit:cover; display:block; }
+  .dphoto .none { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#56708a; font-size:2vh; gap:1vh; }
+  .dphoto .credit { position:absolute; left:0; right:0; bottom:0; padding:.4vh .7vw; font-size:1.4vh; color:#dde; background:linear-gradient(transparent,rgba(0,0,0,.75)); }
+  .dclose { position:absolute; right:.8vw; top:1vh; width:6vh; height:6vh; border-radius:50%; background:rgba(0,0,0,.65);
+    color:#fff; font-size:3.6vh; line-height:6vh; text-align:center; border:.2vh solid rgba(255,255,255,.5); }
+  .dbody { padding:1.2vh 1.2vw 0; display:flex; flex-direction:column; gap:1vh; min-height:0; }
+  .dtitle { display:flex; align-items:baseline; gap:.8vw; flex-wrap:wrap; }
+  .dtitle b { font-size:4.6vh; line-height:1; }
+  .dtitle .reg { font-size:2vh; padding:.2vh .6vw; border:.15vh solid #56708a; border-radius:.5vh; color:#cfe0f0; }
+  .dsub { font-size:2.1vh; color:#9fb3c8; margin-top:-.3vh; }
+  .droute { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; background:#111c27; border-radius:.8vh; padding:1vh .8vw; }
+  .droute .ap b { display:block; font-size:3.6vh; line-height:1; }
+  .droute .ap span { display:block; font-size:1.6vh; color:#9fb3c8; margin-top:.4vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .droute .ap.to { text-align:right; }
+  .droute .arrow { font-size:3.4vh; color:#8fd0ff; padding:0 .8vw; }
+  .droute.none { display:block; font-size:2vh; color:#7f93a8; text-align:center; }
+  .dgrid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.8vh .8vw; }
+  .dgrid div { background:#111c27; border-radius:.8vh; padding:.7vh .7vw; }
+  .dgrid small { display:block; font-size:1.55vh; letter-spacing:.12em; color:#8fa6bd; }
+  .dgrid b { display:block; font-size:2.8vh; margin-top:.2vh; white-space:nowrap; }
+  .dgrid b i { font-style:normal; font-size:1.9vh; color:#9fb3c8; font-weight:500; margin-left:.3vw; }
+  .dgone { font-size:2vh; color:#ffb347; text-align:center; }
   /* ---- radar screen (screen 6) ---- */
   #s-radar { padding:0; background:#e8ecef; overflow:hidden; }
   #radar-map { position:absolute; inset:0; overflow:hidden; }
@@ -1437,10 +1764,27 @@ PAGE = r"""<!doctype html>
 <button class="nav" id="next">&#8250;</button>
 <div class="dots" id="dots"></div>
 <div class="foot" id="foot"><span id="status"></span></div>
+<div class="screen" id="s-traffic">
+  <div id="t-map">
+    <div class="layer" id="t-base"></div>
+    <div class="layer" id="t-wx"></div>
+    <svg id="t-svg"></svg>
+    <div class="tbox" id="t-head"><div class="t1">AIR TRAFFIC</div><div class="t2" id="t-count">--</div><div class="t3" id="t-src"></div></div>
+    <div class="tbox" id="t-alert"></div>
+    <div class="tbox" id="t-range"></div>
+    <div class="tbox" id="t-legend">Altitude (ft)<div class="bar"></div><div class="ends"><span>GND</span><span>10k</span><span>20k</span><span>40k+</span></div></div>
+    <div class="tbox" id="t-msg">Air traffic unavailable &mdash; check the internet connection</div>
+  </div>
+  <div id="t-panel">
+    <div id="t-list"><div class="lh"><b>NEARBY</b><span id="t-lsub"></span></div><div id="t-rows"></div></div>
+    <div id="t-detail"></div>
+  </div>
+  <div id="t-attr">Aircraft: adsb.lol community ADS-B network &middot; Photos: Planespotters.net &middot; Map: USGS &middot; Not for navigation</div>
+</div>
 
 <script>
 const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
-const SCREENS = ['info', 'week', 'month', 'year', 'weather', 'radar', 'metar'];
+const SCREENS = ['info', 'week', 'month', 'year', 'weather', 'radar', 'metar', 'traffic'];
 let idx = 0, version = '', resetTimer = null;
 const chartUrl = window.chartUrl || ((r, v) => `/chart/${r}.gif?v=${v}`);
 const getStatus = window.getStatus || (async () => (await fetch('/api/status', {cache:'no-store'})).json());
@@ -1453,6 +1797,7 @@ function show(i) {
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === idx));
   $('foot').style.display = idx === 0 ? '' : 'none';     // lake reading warnings belong to the level screen
   if (SCREENS[idx] === 'radar') startRadar(); else stopRadar();
+  if (SCREENS[idx] === 'traffic') startTraffic(); else stopTraffic();
 }
 function loadCharts() {
   document.querySelectorAll('img[data-r]').forEach(img => img.src = chartUrl(img.dataset.r, version));
@@ -1842,6 +2187,260 @@ show(0);
 loadCharts();
 refresh();
 setInterval(refresh, 20 * 1000);   // often enough for a Tempest's live wind
+// ---------------------------------------------------------------- air traffic screen
+// Polls the Pi every 5 s only while this screen is showing. Between polls each
+// aircraft is moved along its track once a second so the map stays smooth.
+const TRAF = {lat: __TLAT__, lon: __TLON__, range: __TRANGE__, label: '__RLABEL__'};
+const T_RANGES = [2.5, 5, 10, 25, 50];
+const AIRPORTS = [['KROA', 37.3255, -79.9754], ['W91', 37.1086, -79.5925], ['KLYH', 37.3267, -79.2004],
+                  ['W90', 36.9862, -79.7465], ['KMTV', 36.6303, -80.0184], ['KBCB', 37.2076, -80.4078]];
+const getTraffic = window.getTraffic || (async () => (await fetch('/api/traffic', {cache: 'no-store'})).json());
+const getDetails = window.getDetails || (async a => (await fetch(
+  `/api/aircraft?hex=${a.hex}&cs=${encodeURIComponent(a.flight || '')}&lat=${a.lat}&lon=${a.lon}`, {cache: 'no-store'})).json());
+var tRange = 10, tWx = false, tActive = false, tPoll = null, tTick = null;   // var: show() can run before this line
+var tData = null, tFetched = 0, tSel = null, tGeo = null, tDetails = {};
+if (T_RANGES.includes(TRAF.range)) tRange = TRAF.range;
+
+const ALT_STOPS = [[0, [255, 122, 26]], [2000, [255, 212, 0]], [5000, [95, 224, 95]], [12000, [38, 215, 232]],
+                   [25000, [59, 123, 255]], [40000, [212, 92, 255]]];
+function altColor(alt) {
+  if (alt === 'ground' || alt == null) return '#a0a0a0';
+  if (alt <= 0) return 'rgb(255,122,26)';
+  for (let i = 1; i < ALT_STOPS.length; i++) {
+    const [a1, c1] = ALT_STOPS[i - 1], [a2, c2] = ALT_STOPS[i];
+    if (alt <= a2) { const f = (alt - a1) / (a2 - a1); return `rgb(${c1.map((v, k) => Math.round(v + (c2[k] - v) * f))})`; }
+  }
+  return 'rgb(212,92,255)';
+}
+const fmtAlt = a => a === 'ground' ? 'Ground' : a == null ? '---' :
+  a >= 18000 ? 'FL' + String(Math.round(a / 100)).padStart(3, '0') : a.toLocaleString() + ' ft';
+const fmtAltShort = a => a === 'ground' ? 'GND' : a == null ? '' :
+  a >= 18000 ? 'FL' + Math.round(a / 100) : (Math.round(a / 100) * 100).toLocaleString() + "'";
+const vArrow = vr => vr > 300 ? '▲' : vr < -300 ? '▼' : '';
+const cmp16 = d => ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
+const nmTxt = d => d < 10 ? d.toFixed(1) : Math.round(d);
+const nameOf = a => a.flight || a.reg || a.hex.toUpperCase();
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+function tGeometry() {
+  const el = $('t-map'), W = el.clientWidth || innerWidth * .605, H = el.clientHeight || innerHeight;
+  const R = Math.min(W, H) / 2 - 3.5 * innerHeight / 100;
+  const pxPerNm = R / tRange, cosl = Math.cos(TRAF.lat * Math.PI / 180);
+  const native = z => 256 * 2 ** z / (360 * 60 * cosl);
+  const z = Math.max(3, Math.min(16, Math.floor(Math.log2(pxPerNm / native(0)))));
+  const s = pxPerNm / native(z);
+  const [cx, cy] = mercPx(TRAF.lat, TRAF.lon, z).map(v => v * s);
+  return {W, H, R, z, s, cx, cy, pxPerNm,
+    xy: (lat, lon) => { const [x, y] = mercPx(lat, lon, z); return [x * s - cx + W / 2, y * s - cy + H / 2]; }};
+}
+function tTiles(el, urlFor) {
+  const g = tGeo, T = 256 * g.s, n = 2 ** g.z, ox = g.cx - g.W / 2, oy = g.cy - g.H / 2;
+  let html = '';
+  for (let ty = Math.floor(oy / T); ty <= Math.floor((oy + g.H) / T); ty++) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = Math.floor(ox / T); tx <= Math.floor((ox + g.W) / T); tx++) {
+      html += `<img src="${urlFor(g.z, ((tx % n) + n) % n, ty)}" style="left:${(tx * T - ox).toFixed(1)}px;top:${(ty * T - oy).toFixed(1)}px;width:${Math.ceil(T) + 1}px;height:${Math.ceil(T) + 1}px" alt="">`;
+    }
+  }
+  el.innerHTML = html;
+}
+const imagery = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`;
+const wxTile = (z, x, y) => `${IEM}/${z}/${x}/${y}.png?v=${Math.floor(Date.now() / 300000)}`;
+
+function tLayout() {
+  tGeo = tGeometry();
+  tTiles($('t-base'), imagery);
+  if (tWx) tTiles($('t-wx'), wxTile); else $('t-wx').innerHTML = '';
+  $('t-range').innerHTML = T_RANGES.map(r => `<button data-r="${r}" class="${r === tRange ? 'on' : ''}">${r}</button>`).join('') +
+    `<button class="wx ${tWx ? 'on' : ''}" data-wx="1">WX</button>`;
+  tDraw();
+}
+
+// where each aircraft is right now, moved forward along its track since the last poll
+function tNow(a) {
+  const dt = Math.min(20, (Date.now() - tFetched) / 1000);
+  if (!a.gs || a.trk == null || a.alt === 'ground' || dt <= 0) return [a.lat, a.lon];
+  const d = a.gs * dt / 3600 / 60, t = a.trk * Math.PI / 180;
+  return [a.lat + d * Math.cos(t), a.lon + d * Math.sin(t) / Math.cos(a.lat * Math.PI / 180)];
+}
+const PLANE = 'M0,-17 L2.6,-11 L2.6,-4 L16,4 L16,7.5 L2.6,3.5 L2,12 L6,15.5 L6,18 L0,16 L-6,18 L-6,15.5 L-2,12 L-2.6,3.5 L-16,7.5 L-16,4 L-2.6,-4 L-2.6,-11 Z';
+const HELI = 'M0,-11 a6,8 0 1,1 -.01,0 M-1.3,4 L-1.3,17 L1.3,17 L1.3,4 Z M-6,15 L6,15 L6,17.5 L-6,17.5 Z';
+
+function tDraw() {
+  if (!tGeo) return;
+  const g = tGeo, H = innerHeight / 100, C = [g.W / 2, g.H / 2];
+  let svg = '';
+  // range rings and compass marks
+  [0.5, 1].forEach(f => {
+    const r = g.R * f;
+    svg += `<circle class="ring" cx="${C[0]}" cy="${C[1]}" r="${r}"/>`;
+    svg += `<text class="ringlbl" x="${C[0] + r * .707 + 6}" y="${C[1] - r * .707 - 6}">${tRange * f} NM</text>`;
+  });
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, d]) => {
+    const t = d * Math.PI / 180, x = C[0] + (g.R + 2.2 * H) * Math.sin(t), y = C[1] - (g.R + 2.2 * H) * Math.cos(t);
+    svg += `<text class="tick" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${l}</text>`;
+  });
+  AIRPORTS.forEach(([id, la, lo]) => {
+    const [x, y] = g.xy(la, lo);
+    if (x < -50 || y < -50 || x > g.W + 50 || y > g.H + 50) return;
+    svg += `<g transform="translate(${x},${y})"><circle r="${.9 * H}" fill="none" stroke="#8fe3ff" stroke-width="3"/>` +
+           `<line x1="${-1.5 * H}" x2="${1.5 * H}" stroke="#8fe3ff" stroke-width="3" transform="rotate(-35)"/>` +
+           `<text class="apt" x="${1.6 * H}" y="${-.9 * H}">${id}</text></g>`;
+  });
+  svg += `<circle class="home" cx="${C[0]}" cy="${C[1]}" r="${1.1 * H}"/><text class="homelbl" x="${C[0] + 1.8 * H}" y="${C[1] + 2.6 * H}">${esc(TRAF.label)}</text>`;
+
+  const list = tData ? tData.aircraft : [];
+  const shown = list.filter(a => a.dist <= tRange * 1.45);
+  // label the closest aircraft first and skip any label that would land on top of another one
+  const labelled = new Map(), boxes = [[C[0] - 1.5 * H, C[1] - 1.5 * H, C[0] + 6 * H, C[1] + 3.6 * H]];   // keep the house label clear
+  const order = shown.filter(a => a.hex === tSel).concat(shown.filter(a => a.hex !== tSel && a.dist <= tRange));
+  order.forEach(a => {
+    const [x, y] = g.xy(...tNow(a)), w = Math.max(nameOf(a).length, 11) * 1.25 * H;
+    const sides = x > g.W - 17 * H ? [-1] : [1, -1];          // right of the plane if there's room, else left
+    for (const side of sides) {
+      const bx = side > 0 ? x + 2.6 * H : x - 2.6 * H - w, box = [bx, y - 2.6 * H, bx + w, y + 2.5 * H];
+      const hit = boxes.some(o => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1]);
+      if (labelled.size < 16 && (!hit || (a.hex === tSel && side === sides[sides.length - 1]))) {
+        labelled.set(a.hex, side); boxes.push(box); break;
+      }
+    }
+  });
+  // trails first so the planes draw on top
+  shown.forEach(a => {
+    if (!a.trail || a.trail.length < 2) return;
+    const pts = a.trail.concat([tNow(a)]).map(p => g.xy(p[0], p[1]).map(v => v.toFixed(1)).join(',')).join(' ');
+    const on = a.hex === tSel;
+    svg += `<polyline points="${pts}" fill="none" stroke="${altColor(a.alt)}" stroke-width="${on ? 4 : 2.5}" stroke-opacity="${on ? .95 : .5}" stroke-linejoin="round"/>`;
+  });
+  shown.slice().reverse().forEach(a => {
+    const [lat, lon] = tNow(a), [x, y] = g.xy(lat, lon);
+    if (x < -40 || y < -40 || x > g.W + 40 || y > g.H + 40) return;
+    const col = a.emergency ? '#ff2a2a' : altColor(a.alt), sel = a.hex === tSel, sc = (sel ? 1.25 : 1) * H / 11;
+    const shape = /helicopter/i.test(a.cat + ' ' + a.typeName) ? HELI : PLANE;
+    svg += `<g class="ac${a.emergency ? ' emerg' : ''}" data-hex="${a.hex}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">` +
+      `<circle r="${4 * H}" fill="transparent"/>` +
+      (sel ? `<circle class="sel-ring" r="${3.2 * H}"/>` : '') +
+      `<path d="${shape}" fill="${col}" stroke="#000" stroke-width="1.6" transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"/>`;
+    if (labelled.has(a.hex)) {
+      const lx = labelled.get(a.hex) * 2.6 * H, an = lx < 0 ? ' text-anchor="end"' : '';
+      svg += `<text class="lbl1" x="${lx}" y="${-.4 * H}"${an}>${esc(nameOf(a))}</text>` +
+             `<text class="lbl2" x="${lx}" y="${1.9 * H}"${an} fill="${col}">${fmtAltShort(a.alt)}${vArrow(a.vr)}${a.gs ? ' ' + Math.round(a.gs) + 'kt' : ''}</text>`;
+    }
+    svg += '</g>';
+  });
+  $('t-svg').innerHTML = svg;
+}
+
+function tRenderList() {
+  const list = tData ? tData.aircraft.filter(a => a.dist <= tRange) : [];
+  $('t-count').textContent = `${list.length} aircraft within ${tRange} NM`;
+  $('t-lsub').textContent = list.length ? 'tap one for details' : '';
+  const max = 10;
+  $('t-rows').innerHTML = list.slice(0, max).map(a => `
+    <div class="trow2${a.emergency ? ' em' : ''}${a.hex === tSel ? ' sel' : ''}" data-hex="${a.hex}">
+      <div class="bar" style="background:${a.emergency ? '#ff2a2a' : altColor(a.alt)}"></div>
+      <div><div class="c1">${esc(nameOf(a))}<small>${esc(a.type || '')}</small></div>
+        <div class="c2">${esc(a.airline || a.typeName || a.cat || '')}</div></div>
+      <div><div class="r1">${fmtAltShort(a.alt) || '---'} ${vArrow(a.vr)}</div>
+        <div class="r2">${nmTxt(a.dist)} NM ${cmp16(a.brg)}</div></div>
+    </div>`).join('') +
+    (list.length > max ? `<div id="t-more">+ ${list.length - max} more on the map</div>` : '') +
+    (!list.length && tData ? `<div id="t-empty">No aircraft within ${tRange} NM right now.<br>Try a wider range.</div>` : '');
+  // alert banner: emergencies first, then anything low and close overhead
+  const em = (tData ? tData.aircraft : []).find(a => a.emergency);
+  const over = list.find(a => a.dist <= 2 && a.alt !== 'ground' && a.alt != null && a.alt < 10000);
+  const al = $('t-alert');
+  if (em) { al.className = 'tbox emerg'; al.textContent = `⚠ EMERGENCY ${em.squawk ? 'SQUAWK ' + em.squawk : ''} · ${nameOf(em)} · ${nmTxt(em.dist)} NM ${cmp16(em.brg)}`; }
+  else if (over) { al.className = 'tbox over'; al.textContent = `✈ Overhead now: ${nameOf(over)} · ${fmtAlt(over.alt)} · ${nmTxt(over.dist)} NM`; }
+  else al.className = 'tbox';
+  if (tData) {
+    const src = tData.source === 'RECEIVER' ? 'Own ADS-B receiver' : (tData.source || 'no feed');
+    $('t-src').textContent = `${new Date(tData.time * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'})} · ${src}`;
+  }
+  if (tSel) tRenderDetail();
+}
+
+function tRenderDetail() {
+  const a = tData && tData.aircraft.find(p => p.hex === tSel), d = tDetails[tSel] || {}, last = tDetails[tSel + ':last'];
+  const p = a || last;
+  if (!p) { tClose(); return; }
+  if (a) tDetails[tSel + ':last'] = a;
+  const ph = d.photo;
+  const r = d.route;
+  const ap = (x, cls) => `<div class="ap ${cls}"><b>${esc(x.iata || x.icao)}</b><span>${esc(x.city || x.name)}</span></div>`;
+  const vr = p.vr == null ? '---' : Math.abs(p.vr) < 100 ? 'Level' : `${p.vr > 0 ? '▲' : '▼'} ${Math.abs(Math.round(p.vr / 10) * 10).toLocaleString()}<i>fpm</i>`;
+  $('t-detail').innerHTML = `
+    <div class="dphoto">${ph ? `<img src="${esc(ph.src)}" alt=""><div class="credit">© ${esc(ph.by)} / Planespotters.net</div>`
+      : `<div class="none"><svg viewBox="-20 -20 40 40" width="70"><path d="${PLANE}" fill="#2a3e52"/></svg>${'loading' in d ? 'Looking for a photo…' : 'No photo available'}</div>`}
+      <div class="dclose" id="t-close">✕</div></div>
+    <div class="dbody">
+      <div><div class="dtitle"><b style="color:${p.emergency ? '#ff4d4d' : '#fff'}">${esc(nameOf(p))}</b>${p.reg && p.reg !== p.flight ? `<span class="reg">${esc(p.reg)}</span>` : ''}</div>
+        <div class="dsub">${esc([p.airline, p.typeName || p.type || p.cat].filter(Boolean).join(' · ') || 'Aircraft ' + p.hex.toUpperCase())}</div></div>
+      ${r && r.from && r.to ? `<div class="droute">${ap(r.from, 'from')}<div class="arrow">→</div>${ap(r.to, 'to')}</div>`
+        : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : 'No flight plan route available'}</div>`}
+      <div class="dgrid">
+        <div><small>ALTITUDE</small><b style="color:${altColor(p.alt)}">${fmtAlt(p.alt)}</b></div>
+        <div><small>VERTICAL</small><b>${vr}</b></div>
+        <div><small>SPEED${p.gs != null ? ' \u00B7 ' + Math.round(p.gs) + ' KT' : ''}</small><b>${p.gs != null ? Math.round(p.gs * 1.15078) + '<i>mph</i>' : '---'}</b></div>
+        <div><small>HEADING</small><b>${p.trk != null ? Math.round(p.trk) + '°<i>' + cmp16(p.trk) + '</i>' : '---'}</b></div>
+        <div><small>FROM ${esc(TRAF.label)}</small><b>${nmTxt(p.dist)}<i>NM ${cmp16(p.brg)}</i></b></div>
+        <div><small>SQUAWK</small><b style="color:${p.emergency ? '#ff4d4d' : '#fff'}">${esc(p.squawk || '---')}${p.emergency ? '<i>EMERG</i>' : ''}</b></div>
+      </div>
+      ${a ? '' : '<div class="dgone">Out of range — showing the last position seen</div>'}
+    </div>`;
+  $('t-close').addEventListener('click', e => { e.stopPropagation(); tClose(); });
+}
+async function tSelect(hex) {
+  tSel = hex; touched();
+  $('t-panel').classList.add('detail');
+  const a = tData.aircraft.find(p => p.hex === hex);
+  if (!tDetails[hex]) {
+    tDetails[hex] = {loading: true};
+    tRenderDetail(); tDraw();
+    try { tDetails[hex] = await getDetails(a); } catch (e) { tDetails[hex] = {}; }
+    if (tSel === hex) tRenderDetail();
+  } else { tRenderDetail(); tDraw(); }
+  tDraw();
+}
+function tClose() { tSel = null; $('t-panel').classList.remove('detail'); tRenderList(); tDraw(); }
+
+async function tRefresh() {
+  try {
+    tData = await getTraffic(); tFetched = Date.now();
+    $('t-msg').style.display = tData.error && !tData.aircraft.length ? 'block' : 'none';
+  } catch (e) { $('t-msg').style.display = 'block'; }
+  tRenderList(); tDraw();
+}
+function startTraffic() {
+  if (tActive) return;
+  tActive = true;
+  tLayout(); tRefresh();
+  tPoll = setInterval(tRefresh, 5000);
+  tTick = setInterval(tDraw, 1000);
+}
+function stopTraffic() {
+  if (!tActive) return;
+  tActive = false;
+  clearInterval(tPoll); clearInterval(tTick);
+  $('t-base').innerHTML = ''; $('t-wx').innerHTML = '';
+  if (tSel) tClose();
+}
+$('t-range').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  e.stopPropagation(); touched();
+  if (b.dataset.wx) tWx = !tWx; else tRange = +b.dataset.r;
+  tLayout(); tRenderList();
+});
+$('t-svg').addEventListener('click', e => {
+  const g = e.target.closest('.ac'); if (!g) return;
+  e.stopPropagation(); tSelect(g.dataset.hex);
+});
+$('t-rows').addEventListener('click', e => {
+  const r = e.target.closest('.trow2'); if (!r) return;
+  e.stopPropagation(); tSelect(r.dataset.hex);
+});
+addEventListener('resize', () => { if (tActive) tLayout(); });
+
 setTimeout(() => location.reload(), 24 * 3600 * 1000);  // keep the browser fresh
 </script>
 </body></html>
@@ -1867,7 +2466,9 @@ class Handler(BaseHTTPRequestHandler):
                         .replace("__WPLACE__", WEATHER_PLACE.replace("'", ""))
                         .replace("__RZOOM__", str(RADAR_ZOOM))
                         .replace("__RLAT__", str(RADAR_LAT)).replace("__RLON__", str(RADAR_LON))
-                        .replace("__RLABEL__", RADAR_LABEL.replace("'", "")))
+                        .replace("__RLABEL__", RADAR_LABEL.replace("'", ""))
+                        .replace("__TRANGE__", str(TRAFFIC_RANGE_NM))
+                        .replace("__TLAT__", str(TRAFFIC_LAT)).replace("__TLON__", str(TRAFFIC_LON)))
             self._send(200, "text/html; charset=utf-8", page.encode())
         elif path == "/api/status":
             with _lock:
@@ -1878,6 +2479,18 @@ class Handler(BaseHTTPRequestHandler):
                 print(f"station merge failed: {e}", flush=True)
             body = json.dumps(st).encode()
             self._send(200, "application/json", body)
+        elif path == "/api/traffic":
+            self._send(200, "application/json", json.dumps(get_traffic()).encode())
+        elif path == "/api/aircraft":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            g = lambda k: (q.get(k) or [""])[0]
+            try:
+                lat, lon = float(g("lat") or 0), float(g("lon") or 0)
+            except ValueError:
+                lat = lon = 0
+            hexid = re.sub(r"[^0-9a-f]", "", g("hex").lower())[:6]
+            cs = re.sub(r"[^0-9A-Za-z]", "", g("cs"))[:8]
+            self._send(200, "application/json", json.dumps(get_aircraft_details(hexid, cs, lat, lon)).encode())
         elif m and chart_file(m.group(1)).exists():
             self._send(200, "image/gif", chart_file(m.group(1)).read_bytes())
         else:
