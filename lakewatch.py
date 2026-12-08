@@ -36,7 +36,7 @@ RADAR_LABEL = "STB"                                   # name shown next to the r
 TRAFFIC_LAT, TRAFFIC_LON = RADAR_LAT, RADAR_LON         # air traffic screen is centered on the house
 TRAFFIC_RANGE_NM = 10                                 # starting range for the air traffic screen (2.5, 5, 10, 25 or 50)
 TRAFFIC_MAX_NM = 50                                   # farthest aircraft fetched
-ALERT_RANGE_NM = 25            # pop-up on every screen when a helicopter or military aircraft is this close (0 = off)
+ALERT_RANGE_NM = 50            # pop-up on every screen when a helicopter or military aircraft is this close (0 = off)
 ALERT_HELICOPTERS = True
 ALERT_MILITARY = True
 LOCAL_ADSB_URL = ""            # optional: an ADS-B receiver on the Pi, e.g. "http://localhost/tar1090/data/aircraft.json"
