@@ -1845,9 +1845,12 @@ PAGE = r"""<!doctype html>
   #radar-map .frame { opacity:0; transition:opacity .25s; }
   #radar-map .frame.on { opacity:.85; }
   /* turn the green topo map light gray so the radar colors stand out (blend layers work on iPhone too) */
-  .r-gray { background:#808080; mix-blend-mode:saturation; }
-  .r-inv { background:#fff; mix-blend-mode:difference; }      /* light map -> dark map */
-  .r-wash { background:rgba(12,22,34,.38); }
+  /* flat radar base map */
+  .fbase { background:#2a3037; }
+  .fb-hydro img { filter:saturate(.45) brightness(.55); }
+  .fb-lines { filter:grayscale(1) invert(1); opacity:.5; }
+  .fb-roads { filter:grayscale(1) invert(1); opacity:.5; }
+  .fb-labels { filter:grayscale(1) invert(1); opacity:.9; }
   .rmark { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:2.2vh; height:2.2vh;
            border-radius:50%; background:#ff4d4d; border:.4vh solid #fff; box-shadow:0 0 1.2vh rgba(0,0,0,.8); }
   .rmark-label { position:absolute; left:calc(50% + 2vh); top:50%; transform:translateY(-50%); font-size:2.6vh; font-weight:700;
@@ -2058,8 +2061,7 @@ PAGE = r"""<!doctype html>
 
 <div class="screen" id="s-radar">
   <div id="radar-map">
-    <div class="layer" id="r-base"></div>
-    <div class="layer r-gray"></div><div class="layer r-inv"></div><div class="layer r-wash"></div>
+    <div class="layer fbase" id="r-base"></div>
     <div id="r-frames"></div>
     <div class="rmark"></div><div class="rmark-label" id="r-place"></div>
   </div>
@@ -2362,7 +2364,28 @@ function fillTiles(el, urlFor, fbFor) {
   }
   el.innerHTML = html;
 }
-const usgs = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/${z}/${y}/${x}`;
+// Flat radar base map: dark gray background + USGS water, state/county lines, highways and place names
+// (public-domain National Map layers, drawn without terrain shading)
+const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
+const hydroTile = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSHydroCached/MapServer/tile/${z}/${y}/${x}`;
+function nmExport(svc, layers, lat, lon, res, W, H, k) {
+  const mx = lon * 20037508.34 / 180, my = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
+  const bbox = [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
+  return `${NM_CARTO}${svc}/MapServer/export?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${Math.round(W * k)},${Math.round(H * k)}` +
+         `&dpi=${Math.round(96 * k * 1.35)}&format=png32&transparent=true&layers=show:${layers}&f=image`;
+}
+function flatLayers(lat, lon, res, W, H, k) {
+  const img = (cls, url) => `<img class="${cls}" src="${url}" style="left:0;top:0;width:${W}px;height:${H}px" alt="">`;
+  return img('fb-lines', nmExport('govunits', '21,22,23', lat, lon, res, W, H, k)) +
+         img('fb-roads', nmExport('transportation', '8,9,29,30', lat, lon, res, W, H, k)) +
+         img('fb-labels', nmExport('govunits', '1,2,4', lat, lon, res, W, H, k));
+}
+function drawBase() {
+  const el = $('r-base'), W = el.clientWidth || innerWidth, H = el.clientHeight || innerHeight;
+  const res = 156543.03392 / 2 ** rz / R_SCALE;
+  el.innerHTML = '<div class="layer fb-hydro" id="rb-hydro"></div>' + flatLayers(RADAR.lat, RADAR.lon, res, W, H, 1);
+  fillTiles($('rb-hydro'), hydroTile);
+}
 // NOAA MRMS composite: quality-controlled, so birds, insects and ground clutter are filtered out.
 // If an MRMS tile isn't available, that tile falls back to the raw NEXRAD mosaic.
 const TILECACHE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/';
@@ -2382,7 +2405,7 @@ function drawRadarFrames() {
   $('r-prog').innerHTML = R_OFFSETS.map(() => '<span></span>').join('');
 }
 function drawMap() {
-  fillTiles($('r-base'), usgs);
+  drawBase();
   drawRadarFrames();
   showFrame(R_OFFSETS.length - 1);
 }
@@ -2416,7 +2439,7 @@ function startRadar() {
   if (rActive) return;
   rActive = true;
   $('r-place').textContent = RADAR.label;
-  fillTiles($('r-base'), usgs);
+  drawBase();
   pollRadar().then(() => { if (!$('r-frames').children.length) drawRadarFrames(); showFrame(R_OFFSETS.length - 1); animate(); });
   rPoll = setInterval(pollRadar, 5 * 60000);
 }
@@ -3006,7 +3029,12 @@ PHONE_PAGE = r"""<!doctype html>
   .mapbox .layer { position:absolute; inset:0; }
   .mapbox img { position:absolute; pointer-events:none; user-select:none; -webkit-user-drag:none; }
   .frame { opacity:0; transition:opacity .25s; } .frame.on { opacity:.85; }
-  .r-gray { background:#808080; mix-blend-mode:saturation; } .r-inv { background:#fff; mix-blend-mode:difference; } .r-wash { background:rgba(12,22,34,.38); }
+  /* flat radar base map */
+  .fbase { background:#2a3037; }
+  .fb-hydro img { filter:saturate(.45) brightness(.55); }
+  .fb-lines { filter:grayscale(1) invert(1); opacity:.5; }
+  .fb-roads { filter:grayscale(1) invert(1); opacity:.5; }
+  .fb-labels { filter:grayscale(1) invert(1); opacity:.9; }
   .pin { position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px; border-radius:50%; background:#ff3b30; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
   .pinlbl { position:absolute; left:calc(50% + 12px); top:calc(50% - 9px); font-weight:800; font-size:14px; color:#fff; text-shadow:0 0 3px #000, 0 0 3px #000; }
   .mapctl { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; }
@@ -3134,7 +3162,7 @@ PHONE_PAGE = r"""<!doctype html>
 
   <section class="pane" id="p-radar">
     <div class="mapbox" id="rmap">
-      <div class="layer" id="r-base"></div><div class="layer r-gray"></div><div class="layer r-inv"></div><div class="layer r-wash"></div><div class="layer" id="r-frames"></div>
+      <div class="layer fbase" id="r-base"></div><div class="layer" id="r-frames"></div>
       <div class="pin"></div><div class="pinlbl" id="r-lbl"></div>
       <div class="maptag" id="r-time">Radar</div>
       <div class="mapctl"><button id="r-in">+</button><button id="r-out">&minus;</button></div>
@@ -3334,7 +3362,23 @@ function tiles(el, z, scale, urlFor, W, H, fbFor) {
   el.innerHTML = html;
 }
 const IEM = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913';
-const topo = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/${z}/${y}/${x}`;
+// Flat radar base map: dark gray background + USGS water, state/county lines, highways and place names
+// (public-domain National Map layers, drawn without terrain shading)
+const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
+const hydroTile = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSHydroCached/MapServer/tile/${z}/${y}/${x}`;
+function nmExport(svc, layers, lat, lon, res, W, H, k) {
+  const mx = lon * 20037508.34 / 180, my = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
+  const bbox = [mx - W / 2 * res, my - H / 2 * res, mx + W / 2 * res, my + H / 2 * res].map(v => v.toFixed(1)).join(',');
+  return `${NM_CARTO}${svc}/MapServer/export?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${Math.round(W * k)},${Math.round(H * k)}` +
+         `&dpi=${Math.round(96 * k * 1.35)}&format=png32&transparent=true&layers=show:${layers}&f=image`;
+}
+function flatLayers(lat, lon, res, W, H, k) {
+  const img = (cls, url) => `<img class="${cls}" src="${url}" style="left:0;top:0;width:${W}px;height:${H}px" alt="">`;
+  return img('fb-lines', nmExport('govunits', '21,22,23', lat, lon, res, W, H, k)) +
+         img('fb-roads', nmExport('transportation', '8,9,29,30', lat, lon, res, W, H, k)) +
+         img('fb-labels', nmExport('govunits', '1,2,4', lat, lon, res, W, H, k));
+}
+
 const imagery = (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`;
 
 // ------------------------------------------------------------------ radar
@@ -3342,7 +3386,9 @@ const OFFS = [50, 40, 30, 20, 10, 0];
 let rz = CFG.rzoom, rOn = false, rAnim = null, rFrame = 5, rValid = null, rPoll = null;
 function drawRadar() {
   const el = $('rmap'), W = el.clientWidth, H = el.clientHeight;
-  tiles($('r-base'), rz, 1, topo, W, H);
+  $('r-base').innerHTML = '<div class="layer fb-hydro" id="rb-hydro"></div>' +
+    flatLayers(CFG.lat, CFG.lon, 156543.03392 / 2 ** rz, W, H, Math.min(2, devicePixelRatio || 1));
+  tiles($('rb-hydro'), rz, 1, hydroTile, W, H);
   const stamp = (rValid || mrmsNow()).getTime();
   $('r-frames').innerHTML = OFFS.map(() => '<div class="layer frame"></div>').join('');
   [...$('r-frames').children].forEach((f, i) =>
