@@ -2958,7 +2958,7 @@ PHONE_PAGE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Lakewatch">
 <meta name="theme-color" content="#0b1724">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -2970,7 +2970,7 @@ PHONE_PAGE = r"""<!doctype html>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
                -webkit-text-size-adjust:100%; overscroll-behavior-y:none; }
-  header { position:sticky; top:0; z-index:20; padding:calc(var(--sat) + 10px) 18px 10px; background:var(--bg);
+  header { position:relative; z-index:20; padding:calc(var(--sat) + 14px) 18px 10px; background:var(--bg);
            border-bottom:1px solid #16293d; display:flex; align-items:baseline; justify-content:space-between; }
   header h1 { margin:0; font-size:28px; font-weight:800; letter-spacing:-.01em; }
   header #upd { font-size:12px; color:var(--dim); }
