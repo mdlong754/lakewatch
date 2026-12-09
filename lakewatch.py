@@ -1280,14 +1280,16 @@ def _airport(a):
     if not a:
         return None
     return {"icao": a.get("icao") or "", "iata": a.get("iata") or "",
-            "name": a.get("name") or "", "city": a.get("location") or ""}
+            "name": a.get("name") or "", "city": a.get("location") or "",
+            "lat": a.get("lat"), "lon": a.get("lon")}
 
 
 def _adsbdb_airport(a):
     if not a:
         return None
     return {"icao": a.get("icao_code") or "", "iata": a.get("iata_code") or "",
-            "name": a.get("name") or "", "city": a.get("municipality") or ""}
+            "name": a.get("name") or "", "city": a.get("municipality") or "",
+            "lat": a.get("latitude"), "lon": a.get("longitude")}
 
 
 def route_adsbdb(cs):
@@ -1317,32 +1319,71 @@ def route_adsblol(cs, lat, lon):
     res = json.loads(raw)
     r = res[0] if isinstance(res, list) and res else None
     aps = (r or {}).get("_airports") or []
-    if r and len(aps) >= 2 and r.get("plausible", 1):
-        return {"from": _airport(aps[0]), "to": _airport(aps[-1]), "via": [_airport(x) for x in aps[1:-1]]}
+    if r and len(aps) >= 2:          # one entry per leg: CLT-BDL-CLT gives CLT>BDL and BDL>CLT
+        return [{"from": _airport(x), "to": _airport(y), "via": []} for x, y in zip(aps, aps[1:])]
     return None
 
 
-def get_route(callsign, lat, lon):
+def route_fit(route, lat, lon, trk):
+    """How well a route matches where the plane is and where it's heading. Lower is better; None = doesn't fit.
+
+    Flight numbers get reused for several legs (out and back, or a different city pair on other
+    days), so a database route is only trusted if the plane is near the line between the two
+    airports and pointed at the destination."""
+    try:
+        f, t = route["from"], route["to"]
+        flat, flon, tlat, tlon = float(f["lat"]), float(f["lon"]), float(t["lat"]), float(t["lon"])
+    except (KeyError, TypeError, ValueError):
+        return 0 if not lat else None          # no airport positions: can't check
+    if not lat and not lon:
+        return 0
+    leg, _ = nm_between(flat, flon, tlat, tlon)
+    d_from, b_from = nm_between(flat, flon, lat, lon)
+    d_to, b_to = nm_between(lat, lon, tlat, tlon)
+    detour = d_from + d_to - leg                # 0 when the plane sits right on the route line
+    if detour > max(40, 0.12 * leg):
+        return None
+    if trk is not None and d_to > 15:           # near the airport it may be circling or on approach
+        off = abs((b_to - trk + 180) % 360 - 180)
+        if off > 75:
+            return None
+        return detour + off
+    return detour
+
+
+def get_route(callsign, lat, lon, trk=None):
     cs = (callsign or "").strip().upper()
     if not cs:
         return None
     hit = _route_cache.get(cs)
     if hit and time.time() - hit[0] < 1800:
-        return hit[1]
-    route, answered = None, False
-    try:
-        route, answered = route_adsbdb(cs)
-    except Exception as e:
-        print(f"route lookup (adsbdb) for {cs}: {e}", flush=True)
-    if not route:
+        cands = hit[1]
+    else:
+        cands, answered = [], False
         try:
-            route = route_adsblol(cs, lat, lon)
+            r, answered = route_adsbdb(cs)
+            if r:
+                cands.append(r)
+                back = dict(r, **{"from": r["to"], "to": r["from"]})   # same number, return leg
+                cands.append(back)
+        except Exception as e:
+            print(f"route lookup (adsbdb) for {cs}: {e}", flush=True)
+        try:
+            legs = route_adsblol(cs, lat, lon) or []
+            airline = cands[0].get("airline", "") if cands else ""
+            cands += [dict(x, airline=airline) for x in legs]
             answered = True
         except Exception as e:
             print(f"route lookup (adsb.lol) for {cs}: {e}", flush=True)
-    if answered:                       # remember the answer; after a network error, try again next tap
-        _route_cache[cs] = (time.time(), route)
-    return route
+        if answered:                   # remember the answer; after a network error, try again next tap
+            _route_cache[cs] = (time.time(), cands)
+    scored = [(route_fit(r, lat, lon, trk), i, r) for i, r in enumerate(cands)]
+    scored = [x for x in scored if x[0] is not None]
+    if not scored:
+        if cands:
+            print(f"route for {cs}: none of {len(cands)} listed legs match the plane's position", flush=True)
+        return None
+    return min(scored)[2]
 
 
 def photo_planespotters(hexid):
@@ -1570,6 +1611,13 @@ def stock_prefetch_loop():
             time.sleep(3)
 
 
+def _live_track(hexid):
+    for a in (_traffic.get("data") or {}).get("aircraft") or []:
+        if a.get("hex") == hexid:
+            return a.get("trk")
+    return None
+
+
 def get_aircraft_details(hexid, callsign, lat, lon, typ="", cat=""):
     info = {}
     try:   # registration record fills in a model the plane didn't broadcast
@@ -1582,7 +1630,7 @@ def get_aircraft_details(hexid, callsign, lat, lon, typ="", cat=""):
     if typ and not info.get("typeName"):
         info["typeName"] = AIRCRAFT_TYPES.get(typ, "")
     photo = get_photo(hexid) or stock_photo(typ, cat)
-    return {"hex": hexid, "route": get_route(callsign, lat, lon), "photo": photo, "info": info}
+    return {"hex": hexid, "route": get_route(callsign, lat, lon, _live_track(hexid)), "photo": photo, "info": info}
 
 
 def update_once():
