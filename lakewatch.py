@@ -47,7 +47,7 @@ LOCAL_ADSB_URL = ""            # optional: an ADS-B receiver on the Pi, e.g. "ht
 FULL_POND_FT = 795.00          # Smith Mountain Lake normal full pond (AEP)
 CHECK_EVERY_MIN = 10           # the site itself updates about once an hour
 AUTO_CYCLE_SEC = 0             # flip to the next screen on its own every N seconds (0 = only when tapped)
-RETURN_TO_DEFAULT_MIN = 10     # go back to the level screen this many minutes after the last tap (0 = never)
+RETURN_TO_DEFAULT_MIN = 5      # go back to the first (weather) screen this many minutes after the last tap (0 = never)
 PORT = 8080
 STATION_PORT = 8081            # Ecowitt gateway "Customized" upload port (see README)
 STATION_STALE_MIN = 10         # treat the station as offline if nothing arrives for this long

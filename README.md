@@ -11,7 +11,7 @@ A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing six screen
 
 The charts are the site's own images, so they match smithmountainlakelevel.com exactly: the same axes, the labeled lake-level lines on the right (floodplain, boat floats, SeaDoo floats, full pond, normal pond) and the water temperature.
 
-To flip between screens, tap the big ‹ › arrows on the sides or swipe left or right. The dots at the bottom show which screen you're on. Ten minutes after the last tap, it goes back to the weather screen.
+To flip between screens, tap the big ‹ › arrows on the sides or swipe left or right. The dots at the bottom show which screen you're on. Five minutes after the last tap, it goes back to the weather screen.
 
 The weather screen uses Open-Meteo (open-meteo.com), a free weather service that needs no account. There's no weather station at the house, so these are Open-Meteo's estimates for Hardy, based on weather models and nearby stations, updated every 10 minutes. Rain totals are estimates too, so they can differ from a rain gauge in the yard.
 
@@ -182,7 +182,7 @@ The script downloads the file, checks it for errors before using it, saves the o
 All settings are at the top of `lakewatch.py`. Edit the file, then run `sudo systemctl restart lakewatch` (or just reboot).
 
 - `AUTO_CYCLE_SEC = 20` makes it flip to the next screen by itself every 20 seconds, like a slideshow. The default is 0, which means it only changes when tapped.
-- `RETURN_TO_DEFAULT_MIN` sets how many minutes after the last tap it goes back to the lake level screen. The default is 10; set it to 0 to stay put.
+- `RETURN_TO_DEFAULT_MIN` sets how many minutes after the last tap it goes back to the first screen (weather). The default is 5; set it to 0 to stay put.
 - `WEATHER_LAT`, `WEATHER_LON` and `WEATHER_PLACE` set the weather screen's location. They're already set for Hardy.
 - `ALERT_RANGE_NM` (default 25): when a helicopter or military aircraft is airborne within this many nautical miles, a red pop-up appears on every screen except the tracker. Tap it to jump straight to that aircraft, or tap the X to dismiss it. On the tracker, the Military and Helo tabs flash until you open them. Set to 0 to turn alerts off, or set `ALERT_HELICOPTERS` / `ALERT_MILITARY` to False to alert on just one kind. Each aircraft alerts once every 3 hours.
 - `TRAFFIC_RANGE_NM` is the range the air traffic screen starts at (2.5, 5, 10, 25 or 50).
