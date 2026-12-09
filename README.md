@@ -155,6 +155,10 @@ The Pi also serves a phone version on port 8090: lake level and charts, weather,
 
 **Alerts on the phone:** open the app from the Home Screen icon, go to Air Traffic, scroll to **Phone alerts** and tap **Turn on alerts**, then Allow. A test notification arrives right away. After that the Pi sends a notification (even when the app is closed) whenever a helicopter or military aircraft is airborne within `ALERT_RANGE_NM`, once per aircraft every 3 hours. Tapping it opens that aircraft. This uses the `python3-cryptography` package (normally already on Raspberry Pi OS; if not: `sudo apt install -y python3-cryptography`).
 
+**Keeping the phone app reachable:** a watchdog checks every 5 minutes that the phone app answers from the internet, and restarts Tailscale Funnel (then Tailscale) if not. Install it once:
+`curl -fsSL https://raw.githubusercontent.com/mdlong754/lakewatch/main/funnel-watch.sh -o /tmp/fw.sh && sudo bash /tmp/fw.sh install`
+To see what it has done: `journalctl -t lakewatch-watch --since today`
+
 Private settings such as `PHONE_PIN` and `TEMPEST_TOKEN` belong in `~/lakewatch/local_settings.py`, which update.sh never touches.
 
 ## Changing screens
