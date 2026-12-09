@@ -1142,6 +1142,27 @@ CATEGORY_WORDS = {"A1": "Light aircraft", "A2": "Small aircraft", "A3": "Airline
                   "B2": "Balloon", "B4": "Ultralight", "B6": "Drone"}
 
 
+SIZE_BY_CATEGORY = {"A1": "light", "A2": "small", "A3": "airliner", "A4": "airliner", "A5": "heavy",
+                    "A6": "fighter", "A7": "heli", "B1": "glider", "B4": "light"}
+_HEAVY_TYPES = re.compile(r"^(B74|B76|B77|B78|A30|A33|A34|A35|A38|MD11|DC10|C17$|C5M|KC10|K35|E3TF|E3CF|E6B|IL76|A400|B52)")
+_JETLINER_TYPES = re.compile(r"^(A31|A32|A2[01]N|A22|BCS|B71|B72|B73|B75|B3[789]|B39|E1[3-9]|E17|E19|E29|E75|E7|CRJ|DC9|MD[89]|F100|BA46|RJ|C130|C30J|P8|AT[4-7]|DH8|SF34|SB20)")
+_SMALL_TYPES = re.compile(r"^(C5[0-9]|C6[0-9]|C7[05]0|C25CL[36]|GL|GLF|LJ|E5[05]|E35|FA|F2TH|F900|H25|PRM|HDJT|SF50|PC12|PC24|TBM|BE[249]|B350|BE20|BE30|BE40|P180|PAY|MU2|SW4|C208|C210T|EA50|EPIC|KODI)")
+_FIGHTER_TYPES = re.compile(r"^(F1[4-8]|F22|F35|FA18|A10$|T38|T6$|T45|EUFI|F5|AV8|HAWK|L39)")
+
+
+def size_class(category, typ, kind):
+    """Which map icon to draw: light, small, airliner, heavy, fighter, glider or heli."""
+    if category in SIZE_BY_CATEGORY:
+        return SIZE_BY_CATEGORY[category]
+    t = (typ or "").upper()
+    if AIRCRAFT_TYPES.get(t, "").lower().find("helicopter") >= 0:
+        return "heli"
+    for rx, size in ((_HEAVY_TYPES, "heavy"), (_FIGHTER_TYPES, "fighter"), (_JETLINER_TYPES, "airliner"), (_SMALL_TYPES, "small")):
+        if t and rx.match(t):
+            return size
+    return "airliner" if kind == "commercial" else "light"
+
+
 def nm_between(lat1, lon1, lat2, lon2):
     """Great-circle distance in nautical miles and bearing in degrees from point 1 to point 2."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -1237,6 +1258,7 @@ def get_traffic():
                 "typeName": (a.get("desc") or "").title() or AIRCRAFT_TYPES.get(typ, ""),
                 "airline": a.get("ownOp") or airline_name(cs, reg),
                 "cat": CATEGORY_WORDS.get(a.get("category") or "", ""),
+                "size": size_class(a.get("category") or "", typ, aircraft_kind(cs, hexid, a)),
                 "alt": alt, "gs": a.get("gs"), "trk": a.get("track", a.get("true_heading")),
                 "vr": a.get("baro_rate", a.get("geom_rate")), "squawk": sq, "emergency": emerg,
                 "lat": lat, "lon": lon, "dist": round(dist, 2), "brg": round(brg),
@@ -2702,6 +2724,21 @@ function tNow(a) {
   return [a.lat + d * Math.cos(t), a.lon + d * Math.sin(t) / Math.cos(a.lat * Math.PI / 180)];
 }
 const PLANE = 'M0,-17 L2.6,-11 L2.6,-4 L16,4 L16,7.5 L2.6,3.5 L2,12 L6,15.5 L6,18 L0,16 L-6,18 L-6,15.5 L-2,12 L-2.6,3.5 L-16,7.5 L-16,4 L-2.6,-4 L-2.6,-11 Z';
+
+// map icons by size: [path, scale].  Nose points up; all fit in a -20..20 box.
+const AC_SHAPES = {
+  light:    ['M0,-13 L2.4,-11.5 L2.6,-6 L15,-6 L15,-1 L2.4,-1 L1.5,9 L6.5,9 L6.5,12.8 L1.2,12.8 L0,14 L-1.2,12.8 L-6.5,12.8 L-6.5,9 L-1.5,9 L-2.4,-1 L-15,-1 L-15,-6 L-2.6,-6 L-2.4,-11.5 Z', .98],
+  small:    ['M0,-16 L1.9,-12 L2,-3 L12.5,3.6 L12.5,6 L2,3 L1.6,11.5 L6.2,14.6 L6.2,16.6 L0,15.6 L-6.2,16.6 L-6.2,14.6 L-1.6,11.5 L-2,3 L-12.5,6 L-12.5,3.6 L-2,-3 L-1.9,-12 Z ' +
+            'M1.9,5.5 L4.8,5.5 L4.8,10.5 L1.9,10.5 Z M-4.8,5.5 L-1.9,5.5 L-1.9,10.5 L-4.8,10.5 Z', .9],
+  airliner: [PLANE + ' M5.6,-3.6 L8.2,-3.6 L8.2,1.6 L5.6,1.6 Z M-8.2,-3.6 L-5.6,-3.6 L-5.6,1.6 L-8.2,1.6 Z', 1.08],
+  heavy:    ['M0,-19 L3.4,-13 L3.4,-4 L19,5 L19,8.5 L3.4,4 L2.8,13 L7.5,17 L7.5,19.5 L0,17.5 L-7.5,19.5 L-7.5,17 L-2.8,13 L-3.4,4 L-19,8.5 L-19,5 L-3.4,-4 L-3.4,-13 Z ' +
+            'M7,-3.2 L9.6,-3.2 L9.6,2.4 L7,2.4 Z M12.4,-.2 L15,-.2 L15,5.4 L12.4,5.4 Z M-9.6,-3.2 L-7,-3.2 L-7,2.4 L-9.6,2.4 Z M-15,-.2 L-12.4,-.2 L-12.4,5.4 L-15,5.4 Z', 1.25],
+  fighter:  ['M0,-17 L2,-9 L3,-2 L13,8 L13,10.5 L3,9 L4,15 L4,16.5 L0,15 L-4,16.5 L-4,15 L-3,9 L-13,10.5 L-13,8 L-3,-2 L-2,-9 Z', .9],
+  glider:   ['M0,-9 L1,-6 L1,-3 L19,-2 L19,0 L1,0 L.6,11 L4,11 L4,12.6 L-4,12.6 L-4,11 L-.6,11 L-1,0 L-19,0 L-19,-2 L-1,-3 L-1,-6 Z', .9],
+};
+const acShape = a => AC_SHAPES[a.size] || AC_SHAPES[a.kind === 'commercial' ? 'airliner' : 'light'];
+const acPlane = (a, col, sc, sw) => { const [d, k] = acShape(a);
+  return `<path d="${d}" fill="${col}" stroke="#000" stroke-width="${(sw / k).toFixed(2)}" stroke-linejoin="round" transform="rotate(${a.trk || 0}) scale(${(sc * k).toFixed(3)})"/>`; };
 // helicopter seen from above, nose up: body, tail boom, tail rotor, and a spinning two-blade main rotor
 const HELI_BODY = 'M0,-10 C4.2,-10 4.8,-4 4.3,1 C3.9,4.2 2.2,6 0,6 C-2.2,6 -3.9,4.2 -4.3,1 C-4.8,-4 -4.2,-10 0,-10 Z ' +
                   'M-1.2,5 L1.2,5 L1.2,15 L-1.2,15 Z M-4.5,14.2 L4.5,14.2 L4.5,16.8 L-4.5,16.8 Z';
@@ -2764,7 +2801,7 @@ function tDraw() {
       `<circle r="${4 * H}" fill="transparent"/>` +
       (sel ? `<circle class="sel-ring" r="${3.2 * H}"/>` : '') +
       (heli ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"><path d="${HELI_BODY}" fill="${col}" stroke="#000" stroke-width="1" transform="scale(1.5)"/>${a.alt === 'ground' ? HELI_ROTOR.replace(' class="rotor"', ' transform="rotate(45)"') : HELI_ROTOR}</g>`
-            : `<path d="${PLANE}" fill="${col}" stroke="#000" stroke-width="1.6" transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"/>`);
+            : acPlane(a, col, sc * 1.25, 1.6));
     if (labelled.has(a.hex)) {
       const lx = labelled.get(a.hex) * 2.6 * H, an = lx < 0 ? ' text-anchor="end"' : '';
       svg += `<text class="lbl1" x="${lx}" y="${-.4 * H}"${an}>${esc(nameOf(a))}</text>` +
@@ -3535,6 +3572,21 @@ const isHeli = a => /helicopter/i.test((a.cat || '') + ' ' + (a.typeName || ''))
 const FN = {all: () => true, commercial: a => a.kind === 'commercial', private: a => a.kind === 'private', military: a => a.kind === 'military', heli: isHeli};
 const AIRPORTS = [['KROA', 37.3255, -79.9754], ['W91', 37.1086, -79.5925], ['KLYH', 37.3267, -79.2004], ['W90', 36.9862, -79.7465], ['KMTV', 36.6303, -80.0184], ['KBCB', 37.2076, -80.4078]];
 const PLANE = 'M0,-17 L2.6,-11 L2.6,-4 L16,4 L16,7.5 L2.6,3.5 L2,12 L6,15.5 L6,18 L0,16 L-6,18 L-6,15.5 L-2,12 L-2.6,3.5 L-16,7.5 L-16,4 L-2.6,-4 L-2.6,-11 Z';
+
+// map icons by size: [path, scale].  Nose points up; all fit in a -20..20 box.
+const AC_SHAPES = {
+  light:    ['M0,-13 L2.4,-11.5 L2.6,-6 L15,-6 L15,-1 L2.4,-1 L1.5,9 L6.5,9 L6.5,12.8 L1.2,12.8 L0,14 L-1.2,12.8 L-6.5,12.8 L-6.5,9 L-1.5,9 L-2.4,-1 L-15,-1 L-15,-6 L-2.6,-6 L-2.4,-11.5 Z', .98],
+  small:    ['M0,-16 L1.9,-12 L2,-3 L12.5,3.6 L12.5,6 L2,3 L1.6,11.5 L6.2,14.6 L6.2,16.6 L0,15.6 L-6.2,16.6 L-6.2,14.6 L-1.6,11.5 L-2,3 L-12.5,6 L-12.5,3.6 L-2,-3 L-1.9,-12 Z ' +
+            'M1.9,5.5 L4.8,5.5 L4.8,10.5 L1.9,10.5 Z M-4.8,5.5 L-1.9,5.5 L-1.9,10.5 L-4.8,10.5 Z', .9],
+  airliner: [PLANE + ' M5.6,-3.6 L8.2,-3.6 L8.2,1.6 L5.6,1.6 Z M-8.2,-3.6 L-5.6,-3.6 L-5.6,1.6 L-8.2,1.6 Z', 1.08],
+  heavy:    ['M0,-19 L3.4,-13 L3.4,-4 L19,5 L19,8.5 L3.4,4 L2.8,13 L7.5,17 L7.5,19.5 L0,17.5 L-7.5,19.5 L-7.5,17 L-2.8,13 L-3.4,4 L-19,8.5 L-19,5 L-3.4,-4 L-3.4,-13 Z ' +
+            'M7,-3.2 L9.6,-3.2 L9.6,2.4 L7,2.4 Z M12.4,-.2 L15,-.2 L15,5.4 L12.4,5.4 Z M-9.6,-3.2 L-7,-3.2 L-7,2.4 L-9.6,2.4 Z M-15,-.2 L-12.4,-.2 L-12.4,5.4 L-15,5.4 Z', 1.25],
+  fighter:  ['M0,-17 L2,-9 L3,-2 L13,8 L13,10.5 L3,9 L4,15 L4,16.5 L0,15 L-4,16.5 L-4,15 L-3,9 L-13,10.5 L-13,8 L-3,-2 L-2,-9 Z', .9],
+  glider:   ['M0,-9 L1,-6 L1,-3 L19,-2 L19,0 L1,0 L.6,11 L4,11 L4,12.6 L-4,12.6 L-4,11 L-.6,11 L-1,0 L-19,0 L-19,-2 L-1,-3 L-1,-6 Z', .9],
+};
+const acShape = a => AC_SHAPES[a.size] || AC_SHAPES[a.kind === 'commercial' ? 'airliner' : 'light'];
+const acPlane = (a, col, sc, sw) => { const [d, k] = acShape(a);
+  return `<path d="${d}" fill="${col}" stroke="#000" stroke-width="${(sw / k).toFixed(2)}" stroke-linejoin="round" transform="rotate(${a.trk || 0}) scale(${(sc * k).toFixed(3)})"/>`; };
 const HELI_BODY = 'M0,-10 C4.2,-10 4.8,-4 4.3,1 C3.9,4.2 2.2,6 0,6 C-2.2,6 -3.9,4.2 -4.3,1 C-4.8,-4 -4.2,-10 0,-10 Z M-1.2,5 L1.2,5 L1.2,15 L-1.2,15 Z M-4.5,14.2 L4.5,14.2 L4.5,16.8 L-4.5,16.8 Z';
 const ROTOR = '<g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#f2f6fa" fill-opacity=".9" stroke="#000" stroke-width="1.2"/></g></g>';
 const STOPS = [[0, [255, 122, 26]], [2000, [255, 212, 0]], [5000, [95, 224, 95]], [12000, [38, 215, 232]], [25000, [59, 123, 255]], [40000, [212, 92, 255]]];
@@ -3600,7 +3652,7 @@ function tDraw() {
     svg += `<g class="ac" data-hex="${a.hex}" opacity="${op}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><circle r="20" fill="transparent"/>` +
       (sel ? `<circle r="22" fill="none" stroke="#fff" stroke-width="2"/>` : '') +
       (isHeli(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc})"><path d="${HELI_BODY}" fill="${col}" stroke="#000" stroke-width="1" transform="scale(1.5)"/>${ROTOR}</g>`
-                 : `<path d="${PLANE}" fill="${col}" stroke="#000" stroke-width="1.4" transform="rotate(${a.trk || 0}) scale(${sc})"/>`);
+                 : acPlane(a, col, sc, 1.4));
     if (near.includes(a.hex) || sel) svg += `<text x="15" y="-2" fill="#fff" font-size="12" font-weight="700">${esc(nameOf(a))}</text><text x="15" y="12" fill="${col}" font-size="11" font-weight="600">${altShort(a.alt)}</text>`;
     svg += '</g>';
   });
