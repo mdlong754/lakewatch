@@ -1324,6 +1324,67 @@ def route_adsblol(cs, lat, lon):
     return None
 
 
+VRS_BASE = "https://raw.githubusercontent.com/vradarserver/standing-data/main"
+VRS_DIR = DATA_DIR / "routes"
+_vrs_mem = {}      # file path -> (loaded time, parsed rows)
+
+
+def _vrs_file(rel, max_age):
+    """Fetch a VRS standing-data CSV from GitHub, keep a copy, and reuse it until it's max_age seconds old."""
+    local = VRS_DIR / rel.replace("/", "_")
+    fresh = local.exists() and time.time() - local.stat().st_mtime < max_age
+    if not fresh:
+        try:
+            raw = http(f"{VRS_BASE}/{rel}", timeout=15)
+            VRS_DIR.mkdir(exist_ok=True)
+            local.write_bytes(raw)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return []
+            if not local.exists():
+                raise
+        except Exception:
+            if not local.exists():      # offline with no copy yet
+                raise
+    hit = _vrs_mem.get(rel)
+    if hit and hit[0] >= local.stat().st_mtime:
+        return hit[1]
+    import csv, io
+    rows = list(csv.DictReader(io.StringIO(local.read_text(encoding="utf-8-sig"))))
+    _vrs_mem[rel] = (local.stat().st_mtime, rows)
+    return rows
+
+
+def _vrs_airport(icao):
+    icao = (icao or "").upper()
+    if len(icao) < 2:
+        return None
+    for r in _vrs_file(f"airports/schema-01/{icao[0]}/{icao[:2]}.csv", 30 * 86400):
+        if r.get("Code") == icao or r.get("ICAO") == icao:
+            try:
+                la, lo = float(r["Latitude"]), float(r["Longitude"])
+            except (KeyError, TypeError, ValueError):
+                la = lo = None
+            return {"icao": r.get("ICAO") or icao, "iata": r.get("IATA") or "", "name": r.get("Name") or "",
+                    "city": r.get("Location") or "", "lat": la, "lon": lo}
+    return {"icao": icao, "iata": "", "name": "", "city": "", "lat": None, "lon": None}
+
+
+def route_vrs(cs):
+    """Virtual Radar Server standing data (the community route list most trackers use).
+
+    Lists every leg a flight number flies, e.g. DAL2699 = KMSP-KRDU-KMSP, refreshed daily."""
+    m = re.match(r"^([A-Z]{3})\d", cs)
+    if not m:
+        return []
+    code = m.group(1)
+    for r in _vrs_file(f"routes/schema-01/{code[0]}/{code}-all.csv", 86400):
+        if r.get("Callsign") == cs:
+            aps = [_vrs_airport(c) for c in (r.get("AirportCodes") or "").split("-") if c]
+            return [{"from": a, "to": b, "via": []} for a, b in zip(aps, aps[1:]) if a and b]
+    return []
+
+
 def route_fit(route, lat, lon, trk):
     """How well a route matches where the plane is and where it's heading. Lower is better; None = doesn't fit.
 
@@ -1361,7 +1422,13 @@ def get_route(callsign, lat, lon, trk=None):
     else:
         cands, answered = [], False
         try:
-            r, answered = route_adsbdb(cs)
+            cands += route_vrs(cs)
+            answered = True
+        except Exception as e:
+            print(f"route lookup (VRS standing data) for {cs}: {e}", flush=True)
+        try:
+            r, ok = route_adsbdb(cs)
+            answered = answered or ok
             if r:
                 cands.append(r)
                 back = dict(r, **{"from": r["to"], "to": r["from"]})   # same number, return leg
@@ -1370,11 +1437,12 @@ def get_route(callsign, lat, lon, trk=None):
             print(f"route lookup (adsbdb) for {cs}: {e}", flush=True)
         try:
             legs = route_adsblol(cs, lat, lon) or []
-            airline = cands[0].get("airline", "") if cands else ""
-            cands += [dict(x, airline=airline) for x in legs]
+            cands += legs
             answered = True
         except Exception as e:
             print(f"route lookup (adsb.lol) for {cs}: {e}", flush=True)
+        airline = next((c.get("airline") for c in cands if c.get("airline")), "")
+        cands = [dict(c, airline=airline) for c in cands]
         if answered:                   # remember the answer; after a network error, try again next tap
             _route_cache[cs] = (time.time(), cands)
     scored = [(route_fit(r, lat, lon, trk), i, r) for i, r in enumerate(cands)]
