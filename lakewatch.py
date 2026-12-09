@@ -27,6 +27,20 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeout
+import socket
+
+_getaddrinfo = socket.getaddrinfo
+
+
+def _getaddrinfo_v4_first(*args, **kw):
+    """Try IPv4 addresses before IPv6. Python tries each address in turn and waits out the full
+    timeout on each one, so a home network with half-working IPv6 can stall a request for a minute."""
+    res = _getaddrinfo(*args, **kw)
+    return sorted(res, key=lambda r: r[0] != socket.AF_INET)
+
+
+socket.getaddrinfo = _getaddrinfo_v4_first
 
 # ---------------------------------------------------------------- settings ---
 SITE = "http://www.smithmountainlakelevel.com"
@@ -1335,11 +1349,13 @@ def _vrs_file(rel, max_age):
     fresh = local.exists() and time.time() - local.stat().st_mtime < max_age
     if not fresh:
         try:
-            raw = http(f"{VRS_BASE}/{rel}", timeout=15)
+            raw = http(f"{VRS_BASE}/{rel}", timeout=8)
             VRS_DIR.mkdir(exist_ok=True)
             local.write_bytes(raw)
         except urllib.error.HTTPError as e:
-            if e.code == 404:
+            if e.code == 404:           # no such file: remember that, so we don't ask again on every tap
+                VRS_DIR.mkdir(exist_ok=True)
+                local.write_bytes(b"")
                 return []
             if not local.exists():
                 raise
@@ -1350,6 +1366,8 @@ def _vrs_file(rel, max_age):
     if hit and hit[0] >= local.stat().st_mtime:
         return hit[1]
     import csv, io
+    if local.stat().st_size == 0:
+        return []
     rows = list(csv.DictReader(io.StringIO(local.read_text(encoding="utf-8-sig"))))
     _vrs_mem[rel] = (local.stat().st_mtime, rows)
     return rows
@@ -1380,9 +1398,33 @@ def route_vrs(cs):
     code = m.group(1)
     for r in _vrs_file(f"routes/schema-01/{code[0]}/{code}-all.csv", 86400):
         if r.get("Callsign") == cs:
-            aps = [_vrs_airport(c) for c in (r.get("AirportCodes") or "").split("-") if c]
+            codes = [c for c in (r.get("AirportCodes") or "").split("-") if c]
+            with ThreadPoolExecutor(4) as ex:
+                aps = list(ex.map(_vrs_airport, codes))
             return [{"from": a, "to": b, "via": []} for a, b in zip(aps, aps[1:]) if a and b]
     return []
+
+
+VRS_PREWARM_AIRLINES = ["AAL", "DAL", "UAL", "SWA", "JBU", "NKS", "FFT", "AAY", "ASA", "RPA", "EDV", "ENY",
+                        "PDT", "JIA", "SKW", "GJS", "ASH", "CPZ", "QXE", "UCA", "AWI", "MXY", "BRZ", "EJA",
+                        "LXJ", "FDX", "UPS", "GTI", "ABX", "ATN", "ACA", "JZA", "WJA", "BAW", "VIR", "DLH",
+                        "AFR", "KLM", "CMP", "AMX", "VOI", "TAI", "RCH", "XOJ", "TWY", "DPJ", "VJA"]
+
+
+def vrs_prewarm_loop():
+    """Download route lists for common airlines and all US airport files ahead of time (and once a
+    day after that), so tapping a plane reads files already on the Pi instead of waiting on GitHub."""
+    time.sleep(20)
+    while True:
+        files = [f"routes/schema-01/{c[0]}/{c}-all.csv" for c in VRS_PREWARM_AIRLINES]
+        files += [f"airports/schema-01/K/K{c}.csv" for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+        for rel in files:
+            try:
+                _vrs_file(rel, 30 * 86400 if rel.startswith("airports") else 86400)
+            except Exception as e:
+                print(f"route data {rel}: {e}", flush=True)
+            time.sleep(0.5)
+        time.sleep(6 * 3600)
 
 
 def route_fit(route, lat, lon, trk):
@@ -1421,26 +1463,32 @@ def get_route(callsign, lat, lon, trk=None):
         cands = hit[1]
     else:
         cands, answered = [], False
+        ex = ThreadPoolExecutor(3)             # ask all three at once
+        futs = {ex.submit(route_vrs, cs): "VRS standing data", ex.submit(route_adsbdb, cs): "adsbdb",
+                ex.submit(route_adsblol, cs, lat, lon): "adsb.lol"}
+        ex.shutdown(wait=False)                # don't hold the tap up for a slow straggler
+        pending = set(futs)
         try:
-            cands += route_vrs(cs)
-            answered = True
-        except Exception as e:
-            print(f"route lookup (VRS standing data) for {cs}: {e}", flush=True)
-        try:
-            r, ok = route_adsbdb(cs)
-            answered = answered or ok
-            if r:
-                cands.append(r)
-                back = dict(r, **{"from": r["to"], "to": r["from"]})   # same number, return leg
-                cands.append(back)
-        except Exception as e:
-            print(f"route lookup (adsbdb) for {cs}: {e}", flush=True)
-        try:
-            legs = route_adsblol(cs, lat, lon) or []
-            cands += legs
-            answered = True
-        except Exception as e:
-            print(f"route lookup (adsb.lol) for {cs}: {e}", flush=True)
+            for f in as_completed(futs, timeout=6):
+                pending.discard(f)
+                name = futs[f]
+                try:
+                    res = f.result()
+                except Exception as e:
+                    print(f"route lookup ({name}) for {cs}: {str(e) or type(e).__name__}", flush=True)
+                    continue
+                if name == "adsbdb":
+                    r, ok = res
+                    answered = answered or ok
+                    if r:
+                        cands += [r, dict(r, **{"from": r["to"], "to": r["from"]})]   # same number, return leg
+                else:
+                    answered = True
+                    cands += res or []
+                if any(route_fit(c, lat, lon, trk) is not None for c in cands):
+                    break                      # found one that matches the plane; no need to wait
+        except FuturesTimeout:
+            print(f"route lookup for {cs}: still waiting on {', '.join(futs[f] for f in pending)} after 6 s", flush=True)
         airline = next((c.get("airline") for c in cands if c.get("airline")), "")
         cands = [dict(c, airline=airline) for c in cands]
         if answered:                   # remember the answer; after a network error, try again next tap
@@ -1687,18 +1735,33 @@ def _live_track(hexid):
 
 
 def get_aircraft_details(hexid, callsign, lat, lon, typ="", cat=""):
+    ex = ThreadPoolExecutor(3)                 # photo, registration record and route all at once
+    f_route = ex.submit(get_route, callsign, lat, lon, _live_track(hexid))
+    f_photo = ex.submit(get_photo, hexid)
+    f_rec = ex.submit(adsbdb_aircraft, hexid)
+    ex.shutdown(wait=False)
     info = {}
     try:   # registration record fills in a model the plane didn't broadcast
-        ac = adsbdb_aircraft(hexid) or {}
+        ac = f_rec.result(timeout=10) or {}
         info = {"type": (ac.get("icao_type") or "").upper(),
                 "typeName": " ".join(x for x in (ac.get("manufacturer"), ac.get("type")) if x).strip()}
     except Exception as e:
-        print(f"aircraft record for {hexid}: {e}", flush=True)
+        print(f"aircraft record for {hexid}: {str(e) or type(e).__name__}", flush=True)
     typ = typ or info.get("type", "")
     if typ and not info.get("typeName"):
         info["typeName"] = AIRCRAFT_TYPES.get(typ, "")
-    photo = get_photo(hexid) or stock_photo(typ, cat)
-    return {"hex": hexid, "route": get_route(callsign, lat, lon, _live_track(hexid)), "photo": photo, "info": info}
+    try:
+        photo = f_photo.result(timeout=12)
+    except Exception as e:
+        print(f"photo for {hexid}: {str(e) or type(e).__name__}", flush=True)
+        photo = None
+    photo = photo or stock_photo(typ, cat)
+    try:
+        route = f_route.result(timeout=10)
+    except Exception as e:
+        print(f"route for {callsign}: {str(e) or type(e).__name__}", flush=True)
+        route = None
+    return {"hex": hexid, "route": route, "photo": photo, "info": info}
 
 
 def update_once():
@@ -4289,6 +4352,7 @@ def main():
     station_load()
     threading.Thread(target=updater_loop, daemon=True).start()
     threading.Thread(target=stock_prefetch_loop, daemon=True).start()
+    threading.Thread(target=vrs_prewarm_loop, daemon=True).start()
     if STATION_PORT:
         try:
             st_srv = ThreadingHTTPServer(("0.0.0.0", STATION_PORT), StationHandler)
