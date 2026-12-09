@@ -2210,7 +2210,7 @@ PAGE = r"""<!doctype html>
 
 <script>
 const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
-const SCREENS = ['info', 'charts', 'weather', 'radar', 'metar', 'traffic'];
+const SCREENS = ['weather', 'info', 'charts', 'radar', 'metar', 'traffic'];
 let idx = 0, version = '', resetTimer = null;
 const chartUrl = window.chartUrl || ((r, v) => `/chart/${r}.gif?v=${v}`);
 const getStatus = window.getStatus || (async () => (await fetch('/api/status', {cache:'no-store'})).json());
