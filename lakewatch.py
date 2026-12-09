@@ -1661,6 +1661,12 @@ PAGE = r"""<!doctype html>
 
   /* ---- chart screens ---- */
   .chartscreen { gap:1.2vh; padding:2vh 3vw 6vh; }
+  .chead { flex:0 0 auto; width:100%; display:flex; align-items:center; justify-content:center; gap:3vw; padding-right:7vh; }
+  .chart img:not(.on) { display:none; }
+  .cseg { display:flex; background:var(--card); border-radius:1.4vh; padding:.5vh; gap:.5vh; }
+  .cseg button { border:0; background:transparent; color:var(--muted); font:inherit; font-size:2.8vh; font-weight:700;
+                 padding:1.1vh 2.4vw; border-radius:1vh; }
+  .cseg button.on { background:#2b5583; color:#fff; }
   .chartscreen .ctitle { flex:0 0 auto; font-size:3vh; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
   .chart { flex:1 1 auto; min-height:0; width:100%; display:flex; align-items:center; justify-content:center; }
   .chart img { height:100%; width:auto; max-width:100%; object-fit:contain; display:block;
@@ -1970,13 +1976,14 @@ PAGE = r"""<!doctype html>
       <div class="val" id="wt">--</div><div class="sub" id="wtc"></div></div>
   </div>
 </div>
-<div class="screen chartscreen" id="s-week"><div class="ctitle">Past Week</div><div class="chart"><img data-r="week" alt=""></div>
+<div class="screen chartscreen" id="s-charts">
+  <div class="chead"><div class="ctitle" id="ctitle">Past Week</div>
+    <div class="cseg" id="cseg"><button data-c="week" class="on">Week</button><button data-c="month">Month</button><button data-c="year">Year</button></div></div>
+  <div class="chart"><img data-r="week" class="on" alt=""><img data-r="month" alt=""><img data-r="year" alt=""></div>
   <button class="exitbtn" id="exitbtn" aria-label="Exit to desktop (press and hold)">
     <svg viewBox="0 0 48 48"><circle class="ring-bg" cx="24" cy="24" r="21"/><circle class="ring" id="exitring" cx="24" cy="24" r="21"/>
       <g class="glyph"><path d="M21 15h-5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M26 18l6 6-6 6"/><path d="M32 24H20"/></g></svg>
   </button></div>
-<div class="screen chartscreen" id="s-month"><div class="ctitle">Past Month</div><div class="chart"><img data-r="month" alt=""></div></div>
-<div class="screen chartscreen" id="s-year"><div class="ctitle">Past Year</div><div class="chart"><img data-r="year" alt=""></div></div>
 
 <div class="screen" id="s-weather">
   <div class="wp" id="w-fc"><span class="src model" data-src="forecast"></span>
@@ -2126,7 +2133,7 @@ PAGE = r"""<!doctype html>
 
 <script>
 const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
-const SCREENS = ['info', 'week', 'month', 'year', 'weather', 'radar', 'metar', 'traffic'];
+const SCREENS = ['info', 'charts', 'weather', 'radar', 'metar', 'traffic'];
 let idx = 0, version = '', resetTimer = null;
 const chartUrl = window.chartUrl || ((r, v) => `/chart/${r}.gif?v=${v}`);
 const getStatus = window.getStatus || (async () => (await fetch('/api/status', {cache:'no-store'})).json());
@@ -2145,6 +2152,13 @@ function show(i) {
 function loadCharts() {
   document.querySelectorAll('img[data-r]').forEach(img => img.src = chartUrl(img.dataset.r, version));
 }
+$('cseg').addEventListener('click', e => {   // Week / Month / Year switch on the chart screen
+  const b = e.target.closest('button'); if (!b) return;
+  e.stopPropagation(); touched();
+  [...$('cseg').children].forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#s-charts img[data-r]').forEach(img => img.classList.toggle('on', img.dataset.r === b.dataset.c));
+  $('ctitle').textContent = 'Past ' + b.textContent;
+});
 function touched() {   // after a while with no taps, go back to the level screen
   clearTimeout(resetTimer);
   if (RESET_MIN > 0) resetTimer = setTimeout(() => show(0), RESET_MIN * 60000);

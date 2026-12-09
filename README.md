@@ -1,15 +1,13 @@
 # Smith Mountain Lake level display
 
-A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing eight screens you flip through:
+A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing six screens you flip through:
 
 1. **Lake level** (shown first): the latest level, whether it's rising or falling and how fast (ft/hr and in/hr), the date and time of the reading, full pond (795.00 ft) with how far the lake is above or below it, and the water temperature with its hourly trend
-2. **Past week** chart
-3. **Past month** chart
-4. **Past year** chart
-5. **Hardy, VA weather**: a weather-station style dashboard with the forecast, outdoor temperature, wind, sun and UV, rainfall, barometer, and the date and time
-6. **Radar**: a live, animated weather radar map centered on STB (a red dot just southeast of Hardy) that loops the last 50 minutes, with a time label, a rain-intensity color key, and + / − buttons to zoom in and out
-7. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA). At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
-8. **Air traffic**: live aircraft within 2.5 to 50 nautical miles of the house on a satellite map, with range rings, trails and altitude colors. Tap any plane on the map or in the list for its photo, airline, aircraft type, route, altitude, climb or descent rate, speed, heading, distance from the house and squawk code. A yellow banner appears when a plane is low and close overhead, and a red flashing banner if anyone nearby squawks an emergency. The WX button lays the latest weather radar over the map.
+2. **Lake level charts**: past week, month or year, chosen with the Week / Month / Year switch at the top
+3. **Hardy, VA weather**: a weather-station style dashboard with the forecast, outdoor temperature, wind, sun and UV, rainfall, barometer, and the date and time
+4. **Radar**: a live, animated weather radar map centered on STB (a red dot just southeast of Hardy) that loops the last 50 minutes, with a time label, a rain-intensity color key, and + / − buttons to zoom in and out
+5. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA). At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
+6. **Air traffic**: live aircraft within 2.5 to 50 nautical miles of the house on a satellite map, with range rings, trails and altitude colors. Tap any plane on the map or in the list for its photo, airline, aircraft type, route, altitude, climb or descent rate, speed, heading, distance from the house and squawk code. A yellow banner appears when a plane is low and close overhead, and a red flashing banner if anyone nearby squawks an emergency. The WX button lays the latest weather radar over the map.
 
 The charts are the site's own images, so they match smithmountainlakelevel.com exactly: the same axes, the labeled lake-level lines on the right (floodplain, boat floats, SeaDoo floats, full pond, normal pond) and the water temperature.
 
@@ -167,7 +165,7 @@ Swipe left or right, or tap the left or right edge of the screen. The edges are 
 
 ## Getting to the desktop
 
-On screen 2 (Past Week), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
+On screen 2 (the lake level charts), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
 
 ## Updating remotely
 
