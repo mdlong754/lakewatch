@@ -1771,9 +1771,9 @@ PAGE = r"""<!doctype html>
   @keyframes rotorspin { to { transform:rotate(360deg); } }
   @keyframes emflash { 50% { fill:#fff; } }
   .tbox { position:absolute; background:rgba(8,14,22,.84); border:.2vh solid #2f5f8f; border-radius:1vh; color:#e8f0f8; }
-  #t-head { left:1.2vw; top:1.6vh; padding:1vh 1.1vw; }
+  #t-head { padding:1.4vh 1.1vw .2vh; flex:none; }
   #t-head .t1 { font-size:2.2vh; letter-spacing:.25em; color:#8fd0ff; font-weight:700; }
-  #t-head .t2 { font-size:3.6vh; font-weight:700; margin-top:.3vh; }
+  #t-head .t2 { font-size:3vh; white-space:nowrap; font-weight:700; margin-top:.3vh; }
   #t-head .t3 { font-size:1.9vh; color:#9fb3c8; margin-top:.3vh; }
   #t-range { left:1.2vw; bottom:2vh; display:flex; overflow:hidden; }
   #t-range button { min-width:7.4vh; height:6.6vh; padding:0 1vh; font-size:2.6vh; font-weight:700; background:transparent; color:#e8f0f8; }
@@ -1784,7 +1784,7 @@ PAGE = r"""<!doctype html>
   #t-legend .bar { width:22vh; height:1.3vh; border-radius:.6vh; margin:.6vh 0 .3vh;
     background:linear-gradient(90deg,#ff7a1a 0%,#ffd400 12%,#5fe05f 28%,#26d7e8 50%,#3b7bff 75%,#d45cff 100%); }
   #t-legend .ends { display:flex; justify-content:space-between; color:#9fb3c8; }
-  #t-alert { left:1.2vw; top:14.8vh; padding:.8vh 1.1vw; font-size:2.4vh; font-weight:700; display:none; white-space:nowrap; }
+  #t-alert { left:1.2vw; top:1.6vh; padding:.8vh 1.1vw; font-size:2.4vh; font-weight:700; display:none; white-space:nowrap; }
   #t-alert.over { display:block; border-color:#ffd400; color:#ffe680; }
   #t-alert.emerg { display:block; background:#b3001b; border-color:#fff; color:#fff; animation:emflash2 1s steps(2) infinite; }
   @keyframes emflash2 { 50% { background:#5a000d; } }
@@ -1799,7 +1799,10 @@ PAGE = r"""<!doctype html>
   .tseg button small { display:block; font-size:1.6vh; font-weight:500; color:#9fb3c8; letter-spacing:0; margin-top:.2vh; }
   .tseg button.on { background:#2f6fb0; color:#fff; }
   .tseg button.on small { color:#dceaff; }
-  #t-rows { border-top:.2vh solid #23405f; }
+  #t-list { display:flex; flex-direction:column; height:100%; min-height:0; }
+  #t-rows { border-top:.2vh solid #23405f; flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+            -webkit-overflow-scrolling:touch; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:#2f5f8f transparent; }
+  #t-rows::-webkit-scrollbar { width:1vh; } #t-rows::-webkit-scrollbar-thumb { background:#2f5f8f; border-radius:1vh; }
   .trow2 { display:grid; grid-template-columns:.7vh minmax(0,1fr) auto; column-gap:1vw; align-items:center;
     padding:1.15vh 1.2vw 1.15vh 0; border-bottom:.15vh solid #16283a; cursor:pointer; }
   .trow2:active, .trow2.sel { background:#16324f; }
@@ -1810,6 +1813,9 @@ PAGE = r"""<!doctype html>
   .trow2 .r1 { font-size:2.6vh; font-weight:700; text-align:right; white-space:nowrap; }
   .trow2 .r2 { font-size:1.9vh; color:#9fb3c8; text-align:right; margin-top:.2vh; white-space:nowrap; }
   .trow2.em { background:#4d0010; }
+  #t-down { flex:none; display:none; width:100%; height:6vh; font-size:2.3vh; font-weight:700; letter-spacing:.08em;
+            color:#cfe6ff; background:#16304d; border:0; border-top:.2vh solid #2f5f8f; border-radius:0 0 1vh 1vh; }
+  #t-down.show { display:block; } #t-down:active { background:#2f6fb0; }
   #t-more { padding:1.2vh 1.2vw; font-size:1.9vh; color:#9fb3c8; }
   #t-empty { padding:4vh 1.2vw; font-size:2.4vh; color:#9fb3c8; text-align:center; }
 
@@ -2118,14 +2124,14 @@ PAGE = r"""<!doctype html>
     <div class="layer" id="t-base"></div>
     <div class="layer" id="t-wx"></div>
     <svg id="t-svg"></svg>
-    <div class="tbox" id="t-head"><div class="t1">AIR TRAFFIC</div><div class="t2" id="t-count">--</div><div class="t3" id="t-src"></div></div>
     <div class="tbox" id="t-alert"></div>
     <div class="tbox" id="t-range"></div>
     <div class="tbox" id="t-legend">Altitude (ft)<div class="bar"></div><div class="ends"><span>GND</span><span>10k</span><span>20k</span><span>40k+</span></div></div>
     <div class="tbox" id="t-msg">Air traffic unavailable &mdash; check the internet connection</div>
   </div>
   <div id="t-panel">
-    <div id="t-list"><div class="tseg" id="t-seg"></div><div id="t-rows"></div></div>
+    <div id="t-list"><div id="t-head"><div class="t1">AIR TRAFFIC</div><div class="t2" id="t-count">--</div><div class="t3" id="t-src"></div></div>
+      <div class="tseg" id="t-seg"></div><div id="t-rows"></div><button id="t-down"></button></div>
     <div id="t-detail"></div>
   </div>
   <div id="t-attr">Aircraft: adsb.lol community ADS-B network &middot; Photos: Planespotters.net &middot; Map: USGS &middot; Not for navigation</div>
@@ -2769,13 +2775,22 @@ function tDraw() {
   $('t-svg').innerHTML = svg;
 }
 
+function tDownUpdate() {   // "more below" button for the scrolling list
+  const r = $('t-rows'), b = $('t-down'); if (!r || !b) return;
+  const over = r.scrollHeight - r.clientHeight > 4, atEnd = r.scrollTop + r.clientHeight >= r.scrollHeight - 4;
+  if (!over) { b.className = ''; return; }
+  const rows = [...r.querySelectorAll('.trow2')], bottom = r.scrollTop + r.clientHeight;
+  const hidden = rows.filter(x => x.offsetTop + x.offsetHeight / 2 > bottom).length;
+  b.className = 'show'; b.dataset.top = atEnd ? '1' : '';
+  b.textContent = atEnd ? '▲  BACK TO TOP' : `▼  ${hidden} MORE BELOW`;
+}
 function tRenderList() {
   const all = tData ? tData.aircraft.filter(a => a.dist <= tRange) : [];
   $('t-count').textContent = `${all.length} aircraft within ${tRange} NM`;
   $('t-seg').innerHTML = T_FILTERS.map(([k, label]) =>
     `<button data-f="${k}" class="${k === tFilter ? 'on' : ''}${k !== 'all' && k !== tFilter && tAlertsFor(k).length ? ' flash' : ''}">${label}<small>${tData ? all.filter(T_FN[k]).length : ''}</small></button>`).join('');
   const list = all.filter(tMatch), what = {all: 'aircraft', commercial: 'commercial flights', private: 'private aircraft', military: 'military aircraft', heli: 'helicopters'}[tFilter];
-  const max = 9;
+  const max = 80;   // the list scrolls; drag it up and down to see them all
   $('t-rows').innerHTML = list.slice(0, max).map(a => `
     <div class="trow2${a.emergency ? ' em' : ''}${a.hex === tSel ? ' sel' : ''}" data-hex="${a.hex}">
       <div class="bar" style="background:${a.emergency ? '#ff2a2a' : altColor(a.alt)}"></div>
@@ -2786,6 +2801,7 @@ function tRenderList() {
     </div>`).join('') +
     (list.length > max ? `<div id="t-more">+ ${list.length - max} more on the map</div>` : '') +
     (!list.length && tData ? `<div id="t-empty">No ${what} within ${tRange} NM right now.<br>Try a wider range.</div>` : '');
+  tDownUpdate();
   // alert banner: emergencies first, then anything low and close overhead
   const em = (tData ? tData.aircraft : []).find(a => a.emergency);
   const over = all.find(a => a.dist <= 2 && a.alt !== 'ground' && a.alt != null && a.alt < 10000);
@@ -2872,6 +2888,11 @@ function stopTraffic() {
   $('t-base').innerHTML = ''; $('t-wx').innerHTML = '';
   if (tSel) tClose();
 }
+$('t-rows').addEventListener('scroll', () => { touched(); tDownUpdate(); }, {passive: true});
+$('t-down').addEventListener('click', e => {
+  e.stopPropagation(); touched(); const r = $('t-rows');
+  r.scrollTo({top: e.currentTarget.dataset.top ? 0 : r.scrollTop + r.clientHeight * 0.85, behavior: 'smooth'});
+});
 $('t-range').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   e.stopPropagation(); touched();
