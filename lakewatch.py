@@ -1922,7 +1922,7 @@ PAGE = r"""<!doctype html>
   .tnowrow .bigtemp { font-size:12.5vh; } .tnowrow .bigtemp.long { font-size:10vh; }
   .tlake { text-align:center; border-left:.25vh solid #2f5f8f; padding-left:1.4vw; line-height:1.15; }
   .tlake .tl1 { font-size:2.2vh; font-weight:700; letter-spacing:.08em; color:#9fc4e8; }
-  .tlake .tl2 { font-size:6vh; color:#5ad1ff; white-space:nowrap; }
+  .tlake .tl2 { font-size:6vh; color:#5ad1ff; white-space:nowrap; } .tlake .tl2.stale { color:#6f9fc0; }
   .tlake .tl3 { font-size:2.1vh; color:#9fc4e8; white-space:nowrap; }
   .tbar { display:flex; align-items:center; gap:.6vw; font-size:2.4vh; margin:0 .4vw; }
   .tbar .track { flex:1; height:1.1vh; border-radius:.6vh; position:relative;
@@ -2376,7 +2376,8 @@ function show(i) {
   idx = (i + SCREENS.length) % SCREENS.length;
   SCREENS.forEach((n, k) => $('s-' + n).classList.toggle('show', k === idx));
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === idx));
-  $('foot').style.display = idx === 0 ? '' : 'none';     // lake reading warnings belong to the level screen
+  $('foot').style.display = SCREENS[idx] === 'info' ? '' : 'none';     // lake reading warnings belong to the level screen
+  if (SCREENS[idx] === 'weather') requestAnimationFrame(fitTemp);
   if (SCREENS[idx] === 'radar') startRadar(); else stopRadar();
   if (SCREENS[idx] === 'traffic') startTraffic(); else stopTraffic();
   if (typeof checkAlerts === 'function' && $('alert-pop')) checkAlerts();
@@ -2516,7 +2517,7 @@ function renderWeather(W) {
   $('fc-for').textContent = `Forecast for ${F.for_time}`;
 
   $('t-now').innerHTML = `${fx(T.now)}&deg;`;
-  $('t-now').classList.toggle('long', String(fx(T.now)).length >= 5);   // 101.5 or -12.5: shrink to fit beside the lake
+  fitTemp();
   $('t-rlo').innerHTML = `${fx(T.range_low, 0)}&deg;`; $('t-rhi').innerHTML = `${fx(T.range_high, 0)}&deg;`;
   const span = Math.max(1, T.range_high - T.range_low);
   $('t-dot').style.left = (Math.max(0, Math.min(1, (T.now - T.range_low) / span)) * 100) + '%';
@@ -2821,10 +2822,15 @@ async function refresh() {
       $('wtc').innerHTML = old ? 'No recent reading' : dl === 0 ? 'Steady' :
         `${dl < 0 ? '&#8595;' : '&#8593;'} ${Math.abs(dl).toFixed(1)}&deg; per hour`;
       // same reading beside the outdoor temperature on the weather screen
-      $('t-lake').innerHTML = old ? '--' : s.water_temp_f.toFixed(1) + '&deg;';
-      $('t-lakec').innerHTML = old ? 'no recent reading' : dl === 0 ? 'Steady' :
+      const ageH = s.water_temp_time ? (Date.now() - new Date(s.water_temp_time).getTime()) / 3.6e6 : 0;
+      const ago = ageH >= 48 ? `${Math.round(ageH / 24)} days ago` : `${Math.round(ageH)} hr ago`;
+      $('t-lake').innerHTML = ageH > 24 * 7 ? '--' : s.water_temp_f.toFixed(1) + '&deg;';
+      $('t-lake').classList.toggle('stale', old);
+      $('t-lakec').innerHTML = old ? (ageH > 24 * 7 ? 'no recent reading' : ago) : dl === 0 ? 'Steady' :
         `${dl < 0 ? '&#9660;' : '&#9650;'} ${Math.abs(dl).toFixed(1)}&deg;/hr`;
-    } else { $('t-lake').innerHTML = '--'; $('t-lakec').innerHTML = ''; }
+      if (old) $('wtc').innerHTML = 'Last reading ' + ago;
+      fitTemp();
+    } else { $('t-lake').innerHTML = '--'; $('t-lakec').innerHTML = ''; fitTemp(); }
     if (s.reading_time) {
       const d = new Date(s.reading_time);
       $('time').textContent = fmtTime(d);
@@ -3034,6 +3040,15 @@ function tDraw() {
   $('t-svg').innerHTML = svg;
 }
 
+function fitTemp() {   // shrink the outdoor number until it and the lake readout fit inside the box
+  const el = $('t-now'), row = el && el.parentNode, lake = row && row.querySelector('.tlake');
+  if (!row || !row.clientWidth) return;
+  el.style.fontSize = '';
+  let fs = parseFloat(getComputedStyle(el).fontSize);
+  const avail = () => row.clientWidth - lake.offsetWidth - parseFloat(getComputedStyle(row).columnGap || 0) - 8;
+  while (el.scrollWidth > avail() && fs > 30) { fs *= 0.95; el.style.fontSize = fs + 'px'; }
+}
+window.addEventListener('resize', fitTemp);
 function tDownUpdate() {   // "more below" button for the scrolling list
   const r = $('t-rows'), b = $('t-down'); if (!r || !b) return;
   const over = r.scrollHeight - r.clientHeight > 4, atEnd = r.scrollTop + r.clientHeight >= r.scrollHeight - 4;
