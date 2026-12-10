@@ -33,11 +33,17 @@ import socket
 _getaddrinfo = socket.getaddrinfo
 
 
-def _getaddrinfo_v4_first(*args, **kw):
-    """Try IPv4 addresses before IPv6. Python tries each address in turn and waits out the full
-    timeout on each one, so a home network with half-working IPv6 can stall a request for a minute."""
-    res = _getaddrinfo(*args, **kw)
-    return sorted(res, key=lambda r: r[0] != socket.AF_INET)
+V4_FIRST_HOSTS = {"raw.githubusercontent.com"}
+
+
+def _getaddrinfo_v4_first(host, *args, **kw):
+    """For GitHub's file server, try IPv4 addresses before IPv6. Python tries each address in turn and
+    waits out the full timeout on each one, so half-working IPv6 can stall a download for a minute.
+    Every other site connects the normal way."""
+    res = _getaddrinfo(host, *args, **kw)
+    if host in V4_FIRST_HOSTS:
+        res = sorted(res, key=lambda r: r[0] != socket.AF_INET)
+    return res
 
 
 socket.getaddrinfo = _getaddrinfo_v4_first
@@ -1060,7 +1066,8 @@ def get_aviation():
 # point LOCAL_ADSB_URL at its aircraft.json and it is used first.
 
 TRAFFIC_FEEDS = ["https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
-                 "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}"]
+                 "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}",
+                 "https://opendata.adsb.fi/api/v2/lat/{lat}/lon/{lon}/dist/{nm}"]
 ROUTE_API = "https://api.adsb.lol/api/0/routeset"
 ROUTE_API2 = "https://api.adsbdb.com/v0/callsign/{cs}"
 PHOTO_API = "https://api.planespotters.net/pub/photos/hex/{hex}"
@@ -1222,14 +1229,17 @@ def fetch_traffic_raw():
             return raw.get("aircraft") or raw.get("ac") or [], "RECEIVER"
         except Exception as e:
             print(f"local ADS-B receiver not answering: {e}", flush=True)
-    last = None
+    errors = []
     for url in TRAFFIC_FEEDS:
+        host = url.split("/")[2]
         try:
             raw = json.loads(http(url.format(lat=TRAFFIC_LAT, lon=TRAFFIC_LON, nm=TRAFFIC_MAX_NM), timeout=8))
-            return raw.get("ac") or raw.get("aircraft") or [], url.split("/")[2].replace("api.", "")
+            if errors:
+                print(f"air traffic: using {host} ({'; '.join(errors)})", flush=True)
+            return raw.get("ac") or raw.get("aircraft") or [], host.replace("api.", "").replace("opendata.", "")
         except Exception as e:
-            last = e
-    raise RuntimeError(f"no air traffic feed answered: {last}")
+            errors.append(f"{host}: {e}")
+    raise RuntimeError("no air traffic feed answered: " + "; ".join(errors))
 
 
 def get_traffic():
@@ -2336,7 +2346,7 @@ PAGE = r"""<!doctype html>
       <div class="tseg" id="t-seg"></div><div id="t-rows"></div><button id="t-down"></button></div>
     <div id="t-detail"></div>
   </div>
-  <div id="t-attr">Aircraft: adsb.lol community ADS-B network &middot; Photos: Planespotters.net &middot; Map: USGS &middot; Not for navigation</div>
+  <div id="t-attr">Aircraft: adsb.lol, airplanes.live &amp; adsb.fi community ADS-B networks &middot; Photos: Planespotters.net &middot; Map: USGS &middot; Not for navigation</div>
 </div>
 
 <script>
@@ -3505,7 +3515,7 @@ PHONE_PAGE = r"""<!doctype html>
       <div class="sub" id="pushmsg" style="font-size:14px;margin:6px 0 10px">Get a notification when a helicopter or military aircraft is nearby, even when the app is closed.</div>
       <div class="seg" style="margin:0"><button id="pushon" class="on">Turn on alerts</button><button id="pushtest" style="display:none">Send a test</button><button id="pushoff" style="display:none">Turn off</button></div>
     </div>
-    <div class="note">Aircraft: adsb.lol &middot; Photos: Planespotters.net, airport-data.com, Wikimedia Commons &middot; Not for navigation</div>
+    <div class="note">Aircraft: adsb.lol, airplanes.live &amp; adsb.fi &middot; Photos: Planespotters.net, airport-data.com, Wikimedia Commons &middot; Not for navigation</div>
   </section>
 </main>
 
