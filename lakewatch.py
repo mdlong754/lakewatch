@@ -1918,6 +1918,12 @@ PAGE = r"""<!doctype html>
   .fc-for { position:absolute; right:.8vw; bottom:.6vh; font-size:2.1vh; color:#d6e6ff; }
   /* temperature */
   .bigtemp { font-size:15vh; line-height:1; text-align:center; color:#6bf08f; }
+  .tnowrow { display:flex; align-items:center; justify-content:center; gap:1.6vw; }
+  .tnowrow .bigtemp { font-size:12.5vh; } .tnowrow .bigtemp.long { font-size:10vh; }
+  .tlake { text-align:center; border-left:.25vh solid #2f5f8f; padding-left:1.4vw; line-height:1.15; }
+  .tlake .tl1 { font-size:2.2vh; font-weight:700; letter-spacing:.08em; color:#9fc4e8; }
+  .tlake .tl2 { font-size:6vh; color:#5ad1ff; white-space:nowrap; }
+  .tlake .tl3 { font-size:2.1vh; color:#9fc4e8; white-space:nowrap; }
   .tbar { display:flex; align-items:center; gap:.6vw; font-size:2.4vh; margin:0 .4vw; }
   .tbar .track { flex:1; height:1.1vh; border-radius:.6vh; position:relative;
                  background:linear-gradient(90deg,#4ea4ff,#7ff0ff 35%,#fff59a 65%,#ff8f5e); }
@@ -2229,7 +2235,8 @@ PAGE = r"""<!doctype html>
 
   <div class="wp" id="w-temp"><span class="src model" data-src="temp"></span>
     <h3>Outdoor Temperature (&deg;F)</h3>
-    <div class="bigtemp" id="t-now">--</div>
+    <div class="tnowrow"><div class="bigtemp" id="t-now">--</div>
+      <div class="tlake"><div class="tl1">LAKE</div><div class="tl2" id="t-lake">--</div><div class="tl3" id="t-lakec"></div></div></div>
     <div class="tbar"><span class="blue" id="t-rlo"></span><div class="track"><div class="dot" id="t-dot"></div></div><span class="red" id="t-rhi"></span></div>
     <div><div class="trow"><div class="wv blue" id="t-lo"></div><div class="wv red" id="t-hr"></div><div class="wv red" id="t-hi"></div></div>
     <div class="trow ws"><div id="t-lot"></div><div class="blue" id="t-24"></div><div id="t-hit"></div></div></div>
@@ -2509,6 +2516,7 @@ function renderWeather(W) {
   $('fc-for').textContent = `Forecast for ${F.for_time}`;
 
   $('t-now').innerHTML = `${fx(T.now)}&deg;`;
+  $('t-now').classList.toggle('long', String(fx(T.now)).length >= 5);   // 101.5 or -12.5: shrink to fit beside the lake
   $('t-rlo').innerHTML = `${fx(T.range_low, 0)}&deg;`; $('t-rhi').innerHTML = `${fx(T.range_high, 0)}&deg;`;
   const span = Math.max(1, T.range_high - T.range_low);
   $('t-dot').style.left = (Math.max(0, Math.min(1, (T.now - T.range_low) / span)) * 100) + '%';
@@ -2812,7 +2820,11 @@ async function refresh() {
       const dl = s.water_temp_delta || 0;
       $('wtc').innerHTML = old ? 'No recent reading' : dl === 0 ? 'Steady' :
         `${dl < 0 ? '&#8595;' : '&#8593;'} ${Math.abs(dl).toFixed(1)}&deg; per hour`;
-    }
+      // same reading beside the outdoor temperature on the weather screen
+      $('t-lake').innerHTML = old ? '--' : s.water_temp_f.toFixed(1) + '&deg;';
+      $('t-lakec').innerHTML = old ? 'no recent reading' : dl === 0 ? 'Steady' :
+        `${dl < 0 ? '&#9660;' : '&#9650;'} ${Math.abs(dl).toFixed(1)}&deg;/hr`;
+    } else { $('t-lake').innerHTML = '--'; $('t-lakec').innerHTML = ''; }
     if (s.reading_time) {
       const d = new Date(s.reading_time);
       $('time').textContent = fmtTime(d);
