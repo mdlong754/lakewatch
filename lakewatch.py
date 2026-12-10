@@ -1222,6 +1222,9 @@ def airline_name(callsign, reg):
     return ""
 
 
+_feed_rest = {}    # feed url -> time it may be asked again after turning us away
+
+
 def fetch_traffic_raw():
     if LOCAL_ADSB_URL:
         try:
@@ -1230,7 +1233,9 @@ def fetch_traffic_raw():
         except Exception as e:
             print(f"local ADS-B receiver not answering: {e}", flush=True)
     errors = []
-    for url in TRAFFIC_FEEDS:
+    now = time.time()
+    feeds = [u for u in TRAFFIC_FEEDS if _feed_rest.get(u, 0) <= now] or TRAFFIC_FEEDS
+    for url in feeds:
         host = url.split("/")[2]
         try:
             raw = json.loads(http(url.format(lat=TRAFFIC_LAT, lon=TRAFFIC_LON, nm=TRAFFIC_MAX_NM), timeout=8))
@@ -1239,6 +1244,8 @@ def fetch_traffic_raw():
             return raw.get("ac") or raw.get("aircraft") or [], host.replace("api.", "").replace("opendata.", "")
         except Exception as e:
             errors.append(f"{host}: {e}")
+            if isinstance(e, urllib.error.HTTPError) and e.code in (403, 429):
+                _feed_rest[url] = time.time() + 300   # it's asking us to slow down: leave it alone for 5 min
     raise RuntimeError("no air traffic feed answered: " + "; ".join(errors))
 
 
