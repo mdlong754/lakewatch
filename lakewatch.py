@@ -2096,9 +2096,17 @@ PAGE = r"""<!doctype html>
   .box .sub { font-size:2.9vh; color:var(--muted); margin-top:.4vh; white-space:nowrap; }
 
   /* ---- lake charts screen: stat tiles, level chart (1D/7D/30D/1Y), level in context ---- */
-  #s-charts { padding:1.8vh 3.85vw 7.6vh; gap:1.5vh; align-items:stretch; justify-content:flex-start; }
-  .lc-hdr { flex:0 0 auto; display:flex; align-items:baseline; gap:1.5vw; height:6.6vh; padding-top:.6vh; }
-  .lc-hdr h1 { font-size:2.8vh; font-weight:500; letter-spacing:.22em; text-transform:uppercase; color:var(--muted); }
+  #s-charts { padding:1.8vh 3.85vw 7.6vh; gap:1.15vw; flex-direction:row; align-items:stretch; justify-content:flex-start; }
+  .lc-left { width:28vw; flex:0 0 auto; display:flex; flex-direction:column; gap:1.35vh; min-height:0; }
+  .lc-right { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1.35vh; padding-top:6.95vh; }
+  .lc-big { font-size:9.8vh; font-weight:700; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .lc-big small { font-size:3.3vh; font-weight:400; color:var(--muted); margin-left:.4vw; }
+  .lc-sub { font-size:2vh; color:var(--muted); margin-top:.6vh; white-space:nowrap; }
+  .lc-rate { font-size:2.2vh; font-weight:700; white-space:nowrap; }
+  .lc-chg { padding-top:.6vh; padding-bottom:.6vh; }
+  .lc-ctx .row em { display:block; font-style:normal; font-size:1.6vh; color:var(--muted); margin-top:.2vh; }
+  .lc-hdr { flex:0 0 auto; display:flex; align-items:center; height:5.6vh; }
+  .lc-hdr h1 { font-size:2.45vh; font-weight:500; letter-spacing:.14em; white-space:nowrap; text-transform:uppercase; color:var(--muted); }
   .lc-hdr span { font-size:2.2vh; color:var(--muted); }
   .lc-tiles { flex:0 0 auto; display:flex; gap:.95vw; }
   .lc-tile { background:var(--card); border-radius:1.3vh; padding:1.3vh 1.15vw; flex:1; min-width:0; overflow:hidden; }
@@ -2106,7 +2114,6 @@ PAGE = r"""<!doctype html>
   .lc-tile .v { font-size:4.3vh; font-weight:700; margin-top:.3vh; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .lc-tile .v small { font-size:2vh; font-weight:400; color:var(--muted); margin-left:.3vw; }
   .lc-tile .s { font-size:1.75vh; color:var(--muted); margin-top:.2vh; white-space:nowrap; }
-  .lc-sm .lc-tile { padding:1vh 1.05vw; } .lc-sm .lc-tile .v { font-size:3.3vh; }
   .lc-up { color:var(--up) !important; } .lc-down { color:var(--down) !important; } .lc-flat { color:var(--flat) !important; }
   .lc-main { flex:1 1 auto; min-height:0; display:flex; gap:.95vw; }
   .lc-panel { background:#0f2840; border:.17vh solid #1f4466; border-radius:1.5vh; padding:1.5vh 1.15vw;
@@ -2120,7 +2127,6 @@ PAGE = r"""<!doctype html>
   #lc-chart svg { position:absolute; inset:0; width:100%; height:100%; }
   #lc-chart .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center;
                    font-size:2.4vh; color:var(--muted); padding:0 4vw; }
-  .lc-ctx { width:24.5vw; flex:0 0 auto; }
   .lc-ctx .row { display:flex; justify-content:space-between; align-items:baseline; gap:1vw; padding:1.1vh 0;
                  border-bottom:.1vh solid #1f4466; font-size:2.1vh; width:auto; }
   .lc-ctx .row:last-child { border-bottom:0; }
@@ -2483,27 +2489,19 @@ PAGE = r"""<!doctype html>
   </div>
 </div>
 <div class="screen" id="s-charts">
-  <div class="lc-hdr"><h1>Smith Mountain Lake</h1><span id="lc-fp">Full pond 795.00 ft</span></div>
-  <div class="lc-tiles">
-    <div class="lc-tile"><div class="l">Current level</div><div class="v" id="lc-now">--</div><div class="s" id="lc-nows"></div></div>
-    <div class="lc-tile"><div class="l">Rate</div><div class="v" id="lc-rate">--</div><div class="s" id="lc-rates"></div></div>
-    <div class="lc-tile"><div class="l">24-hour change</div><div class="v" id="lc-d1">--</div><div class="s" id="lc-d1s"></div></div>
-    <div class="lc-tile"><div class="l">7-day change</div><div class="v" id="lc-d7">--</div><div class="s" id="lc-d7s"></div></div>
-    <div class="lc-tile"><div class="l">30-day change</div><div class="v" id="lc-d30">--</div><div class="s" id="lc-d30s"></div></div>
-  </div>
-  <div class="lc-main">
-    <div class="lc-panel" style="flex:1">
-      <div class="lc-ph"><span class="t">Water level</span>
-        <div class="lc-seg" id="lc-seg"><button data-r="1D">1D</button><button data-r="7D" class="on">7D</button><button data-r="30D">30D</button><button data-r="1Y">1Y</button></div></div>
-      <div id="lc-chart"></div>
-      <div class="lc-tiles lc-sm" style="margin-top:1vh">
-        <div class="lc-tile"><div class="l">Low</div><div class="v lc-down" id="lc-lo">--</div><div class="s" id="lc-los"></div></div>
-        <div class="lc-tile"><div class="l">High</div><div class="v" id="lc-hi">--</div><div class="s" id="lc-his"></div></div>
-        <div class="lc-tile"><div class="l">Average</div><div class="v" id="lc-avg">--</div><div class="s" id="lc-avgs"></div></div>
-        <div class="lc-tile"><div class="l">Change over range</div><div class="v" id="lc-chg">--</div><div class="s" id="lc-chgs"></div></div>
-      </div>
+  <div class="lc-left">
+    <div class="lc-hdr"><h1>Smith Mountain Lake</h1></div>
+    <div class="lc-panel">
+      <div class="lc-ph"><span class="t">Now</span><span class="lc-rate" id="lc-rate"></span></div>
+      <div class="lc-big" id="lc-now">--</div>
+      <div class="lc-sub"><span id="lc-nows"></span> <span id="lc-fp"></span></div>
     </div>
-    <div class="lc-panel lc-ctx">
+    <div class="lc-panel lc-ctx lc-chg">
+      <div class="row"><span>Past 24 hours<em id="lc-d1s"></em></span><b id="lc-d1">--</b></div>
+      <div class="row"><span>Past 7 days<em id="lc-d7s"></em></span><b id="lc-d7">--</b></div>
+      <div class="row"><span>Past 30 days<em id="lc-d30s"></em></span><b id="lc-d30">--</b></div>
+    </div>
+    <div class="lc-panel lc-ctx" style="flex:1">
       <div class="lc-ph"><span class="t">Level in context</span><span style="color:var(--muted);font-size:1.7vh">ft</span></div>
       <div class="lc-bar" id="lc-bar"></div>
       <div class="lc-barl"><span id="lc-barlo"></span><span>795.00 full</span></div>
@@ -2512,6 +2510,19 @@ PAGE = r"""<!doctype html>
       <div class="row"><span id="lc-ylol">This year's low</span><b id="lc-ylo" class="lc-down">--</b></div>
       <div class="row"><span id="lc-yhil">This year's high</span><b id="lc-yhi">--</b></div>
       <div class="row"><span id="lc-recl">Record low</span><b id="lc-rec">--</b></div>
+    </div>
+  </div>
+  <div class="lc-right">
+    <div class="lc-panel" style="flex:1">
+      <div class="lc-ph"><span class="t">Water level</span>
+        <div class="lc-seg" id="lc-seg"><button data-r="1D">1D</button><button data-r="7D" class="on">7D</button><button data-r="30D">30D</button><button data-r="1Y">1Y</button></div></div>
+      <div id="lc-chart"></div>
+    </div>
+    <div class="lc-tiles">
+      <div class="lc-tile"><div class="l">Low</div><div class="v lc-down" id="lc-lo">--</div><div class="s" id="lc-los"></div></div>
+      <div class="lc-tile"><div class="l">High</div><div class="v" id="lc-hi">--</div><div class="s" id="lc-his"></div></div>
+      <div class="lc-tile"><div class="l">Average</div><div class="v" id="lc-avg">--</div><div class="s" id="lc-avgs"></div></div>
+      <div class="lc-tile"><div class="l">Change over range</div><div class="v" id="lc-chg">--</div><div class="s" id="lc-chgs"></div></div>
     </div>
   </div>
   <button class="exitbtn" id="exitbtn" aria-label="Exit to desktop (press and hold)">
@@ -2743,26 +2754,27 @@ function drawLevel() {
   if (!$('s-charts').classList.contains('show')) return;
   const I = LC.info || {}, full = I.full_pond_ft || 795, dock = I.fixed_dock_ft || 797, s = LC.status;
   const pts = LC.pts, last = pts[pts.length - 1];
-  $('lc-fp').textContent = `Full pond ${full.toFixed(2)} ft`;
+  $('lc-fp').textContent = full.toFixed(2);
   // top tiles
   const now = s && s.level_ft != null ? s.level_ft : last ? last[1] : null;
   if (now != null) {
-    lcSet('lc-now', lcF(now) + '<small>ft</small>');
+    $('lc-now').innerHTML = lcF(now) + '<small>ft</small>';
     const d = now - full;
     $('lc-nows').textContent = Math.abs(d) < 0.005 ? 'At full pond' : `${Math.abs(d).toFixed(2)} ft ${d < 0 ? 'below' : 'above'} full pond`;
+    $('lc-fp').style.display = Math.abs(d) < 0.005 ? 'none' : '';
     $('lc-cnow').textContent = lcF(now);
   }
   if (s && s.direction) {
     const r = s.rate_ft_per_hr || 0, dir = s.direction;
-    lcSet('lc-rate', dir === 'steady' ? 'Steady' : `${dir === 'rising' ? '&#9650;' : '&#9660;'} ${(r * 12).toFixed(2)}<small>in/hr</small>`,
-          dir === 'rising' ? 'lc-up' : dir === 'falling' ? 'lc-down' : 'lc-flat');
-    $('lc-rates').textContent = dir === 'steady' ? 'Holding steady' : `${dir === 'rising' ? '+' : '−'}${r.toFixed(3)} ft/hr · ${dir}`;
+    const e = $('lc-rate');
+    e.className = 'lc-rate ' + (dir === 'rising' ? 'lc-up' : dir === 'falling' ? 'lc-down' : 'lc-flat');
+    e.innerHTML = dir === 'steady' ? '&#9679; Steady' : `${dir === 'rising' ? '&#9650; Rising' : '&#9660; Falling'} ${(r * 12).toFixed(2)} in/hr`;
   }
   [['lc-d1', 864e5, 'yesterday'], ['lc-d7', 7 * 864e5], ['lc-d30', 30 * 864e5]].forEach(([id, ms, word]) => {
     const p = last && lcAt(ms);
-    if (!p) { lcSet(id, '--', ''); $(id + 's').textContent = 'Building history'; return; }
+    if (!p) { $(id).textContent = '--'; $(id).className = ''; $(id + 's').textContent = 'Building history'; return; }
     const d = last[1] - p[1];
-    lcSet(id, lcSign(d) + '<small>ft</small>', lcCls(d));
+    $(id).textContent = lcSign(d) + ' ft'; $(id).className = lcCls(d);
     $(id + 's').textContent = `${lcF(p[1])} ${word ? word : 'on ' + lcDay(p[0])}`;
   });
   // level in context
@@ -2795,7 +2807,7 @@ function drawLevel() {
   $('lc-hi').textContent = lcF(hi[1]); $('lc-his').textContent = LC.range === '1D' ? fmtTime(new Date(hi[0])) : lcDay(hi[0]);
   $('lc-avg').textContent = lcF(avg); $('lc-avgs').textContent = `${sel.length.toLocaleString()} readings`;
   lcSet('lc-chg', lcSign(chg) + '<small>ft</small>', lcCls(chg));
-  $('lc-chgs').textContent = (sel[0][0] - t0 > 0.1 * span ? 'since first reading, ' : 'since ') + lcDay(sel[0][0]);
+  $('lc-chgs').textContent = (sel[0][0] - t0 > 0.1 * span ? 'since first reading, ' : 'since ') + (LC.range === '1D' ? fmtTime(new Date(sel[0][0])) + ' yesterday' : lcDay(sel[0][0]));
   // chart (drawn in screen pixels; k scales text with the display height)
   const W = el.clientWidth, H = el.clientHeight, k = window.innerHeight / 1200;
   const padL = 78 * k, padR = 16 * k, padT = 14 * k, padB = 44 * k;
