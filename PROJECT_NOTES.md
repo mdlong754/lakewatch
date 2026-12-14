@@ -60,6 +60,7 @@ Navigation: swipe, or tap the hidden edge zones (faint arrows show for a few sec
 
 - Served by the Pi on port 8090 behind a PIN (`PHONE_PIN` in local_settings.py). The login sets a cookie signed with `data/phone_secret`.
 - Reached from anywhere at https://stbweatherstation.tailfd964a.ts.net through Tailscale Funnel (`sudo tailscale funnel --bg 8090`). The watchdog keeps Funnel up. If the Pi is off, Safari says it "couldn't establish a secure connection".
+- Tabs: Lake, Weather, Radar, METAR, Traffic. The Lake tab has a Level / Flow / Map switch at the top (Dec 14, 2026): the phone versions of the display's Lake charts, Project Flow and Lake map screens, using the same `/api/status`, `/api/level-history` and `/lakemap/*` data. When a display screen is added, add it to the phone app too (`PHONE_PAGE`, and the paths `PhoneHandler` lets through). Test render: `python3 dev/phone_shot.py lake flow map` (`lake:1Y`, `boat:hotdog`, `BOATS=water`, `VIEW=1`).
 - Saved to the iPhone Home Screen as a web app. Push alerts use Web Push (VAPID key in `data/vapid_private.pem`).
 - iPhone quirks already handled: extra top padding in standalone mode to clear the iOS blur band, `position:absolute` on map images, and the app's self-reload by version.
 
