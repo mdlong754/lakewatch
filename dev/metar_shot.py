@@ -32,6 +32,6 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
     pg = b.new_page(viewport={"width":1920,"height":1200}); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.route("**/fonts.googleapis.com/**", lambda r: r.abort())
-    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1500); pg.evaluate("show(6)"); pg.wait_for_timeout(1300)
+    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1500); pg.evaluate("show(SCREENS.indexOf('metar'))"); pg.wait_for_timeout(1300)
     pg.screenshot(path=out); print("errors:", errs, "| screens:", pg.evaluate("SCREENS.length"))
     b.close()

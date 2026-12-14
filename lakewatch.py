@@ -85,6 +85,7 @@ USGS_API_KEY = ""              # optional, free from api.waterdata.usgs.gov (put
 FIXED_DOCK_FT = 797.00         # chart line: water this high reaches fixed docks
 RECORD_LOW_FT, RECORD_LOW_YEAR = 787.60, 1970   # lowest level on record (shown on the chart screen)
 CHECK_EVERY_MIN = 10           # the site itself updates about once an hour
+SHOW_LAKE_LEVEL_SCREEN = False # big lake level screen (was screen 2); True puts it back in the swipe rotation
 AUTO_CYCLE_SEC = 0             # flip to the next screen on its own every N seconds (0 = only when tapped)
 RETURN_TO_DEFAULT_MIN = 10     # go back to the first (weather) screen this many minutes after the last tap (0 = never)
 PORT = 8080
@@ -4053,7 +4054,9 @@ PAGE = r"""<!doctype html>
 <script>
 const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
 const FULL_POND = __FULLPOND__, LEE_FULL = __LEEFULL__;
-const SCREENS = ['weather', 'info', 'charts', 'flow', 'lakemap', 'radar', 'metar', 'traffic'];
+const ALL_SCREENS = ['weather', 'info', 'charts', 'flow', 'lakemap', 'radar', 'metar', 'traffic'];
+const HIDDEN_SCREENS = __HIDDEN__;   // turned off in lakewatch.py settings (code kept, just not shown)
+const SCREENS = ALL_SCREENS.filter(n => !HIDDEN_SCREENS.includes(n));
 let idx = 0, version = '', resetTimer = null;
 const getStatus = window.getStatus || (async () => (await fetch('/api/status', {cache:'no-store'})).json());
 const $ = id => document.getElementById(id);
@@ -4061,7 +4064,7 @@ const $ = id => document.getElementById(id);
 $('dots').innerHTML = SCREENS.map(() => '<span></span>').join('');
 function show(i) {
   idx = (i + SCREENS.length) % SCREENS.length;
-  SCREENS.forEach((n, k) => $('s-' + n).classList.toggle('show', k === idx));
+  ALL_SCREENS.forEach(n => $('s-' + n).classList.toggle('show', n === SCREENS[idx]));
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === idx));
   $('foot').style.display = SCREENS[idx] === 'info' ? '' : 'none';     // lake reading warnings belong to the level screen
   if (SCREENS[idx] === 'weather') requestAnimationFrame(fitTemp);
@@ -5281,6 +5284,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             page = (PAGE.replace("__RESET__", str(RETURN_TO_DEFAULT_MIN))
                         .replace("__CYCLE__", str(AUTO_CYCLE_SEC))
+                        .replace("__HIDDEN__", json.dumps([] if SHOW_LAKE_LEVEL_SCREEN else ["info"]))
                         .replace("__FULLPOND__", str(FULL_POND_FT)).replace("__LEEFULL__", str(LEESVILLE_FULL_FT))
                         .replace("__WLAT__", str(WEATHER_LAT)).replace("__WLON__", str(WEATHER_LON))
                         .replace("__WPLACE__", WEATHER_PLACE.replace("'", ""))

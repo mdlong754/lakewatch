@@ -74,7 +74,7 @@ with sync_playwright() as p:
     pg.route("**/basemap.nationalmap.gov/**", lambda r: r.fulfill(body=tile(0,*[int(v) for v in r.request.url.split("/")[-2:]]), content_type="image/jpeg"))
     pg.route("**planespotters.net/**", lambda r: r.fulfill(body=PHOTO, content_type="image/jpeg"))
     pg.add_init_script(f"window.getTraffic = async () => ({json.dumps(data)}); window.getDetails = async () => ({json.dumps(det)});")
-    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1200); import os; pg.evaluate(f"show({os.environ.get('SCREEN','7')})"); pg.wait_for_timeout(int(os.environ.get('WAIT','800')))
+    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1200); import os; pg.evaluate(f"(s => show(SCREENS.indexOf(isNaN(s) ? s : ALL_SCREENS[s])))('{os.environ.get('SCREEN','7')}')"); pg.wait_for_timeout(int(os.environ.get('WAIT','800')))
     if os.environ.get('CLICKPOP'): pg.click('#ap-name'); pg.wait_for_timeout(1500)
     if rng != "10": pg.click(f"#t-range button[data-r='{rng}']"); pg.wait_for_timeout(500)
     if flt: pg.click(f"#t-seg button[data-f='{flt}']"); pg.wait_for_timeout(400)

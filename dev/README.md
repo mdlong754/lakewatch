@@ -10,7 +10,7 @@ Run from the repo folder:
 
 | Script | Shows |
 |---|---|
-| `SCREEN=0 WAIT=2500 python3 dev/traffic_shot.py dev/out/wx.png "" 25` | any display screen by number: 0 weather, 1 lake level, 2 charts, 3 project flow, 4 lake map, 5 radar, 6 METAR/TAF, 7 air traffic. The last argument is the traffic range. |
+| `SCREEN=0 WAIT=2500 python3 dev/traffic_shot.py dev/out/wx.png "" 25` | any display screen by name (`SCREEN=flow`) or number: 0 weather, 1 lake level (off unless SHOW_LAKE_LEVEL_SCREEN = True), 2 charts, 3 project flow, 4 lake map, 5 radar, 6 METAR/TAF, 7 air traffic. The last argument is the traffic range. |
 | `INJECT=some.js SCREEN=0 python3 dev/traffic_shot.py ...` | same, after running a bit of JavaScript in the page (for mockups) |
 | `CLICKPOP=1 SCREEN=5 python3 dev/traffic_shot.py ...` | air traffic with an aircraft card open |
 | `NET=-640 WIDEFONT=1 python3 dev/lakemap_shot.py dev/out/map.png hotdog` | the lake map, with the hot dog boat's popup open (`icecream` for the other; add `water` to put both boats out on the lake). WIDEFONT=1 uses a wider font, closer to the Pi's |

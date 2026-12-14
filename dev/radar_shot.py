@@ -96,7 +96,7 @@ with sync_playwright() as p:
         im=im.filter(ImageFilter.GaussianBlur(3)); b=io.BytesIO(); im.save(b,"PNG"); r.fulfill(body=b.getvalue(), content_type="image/png")
     pg.route("**mesonet.agron.iastate.edu/**", radar_tile)
     pg.add_init_script(f"window.getTraffic = async () => ({json.dumps(data)}); window.getDetails = async () => ({json.dumps(det)});")
-    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1200); import os; pg.evaluate(f"show({os.environ.get('SCREEN','7')})"); pg.wait_for_timeout(int(os.environ.get('WAIT','800')))
+    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1200); import os; pg.evaluate(f"(s => show(SCREENS.indexOf(isNaN(s) ? s : ALL_SCREENS[s])))('{os.environ.get('SCREEN','7')}')"); pg.wait_for_timeout(int(os.environ.get('WAIT','800')))
     if os.environ.get('CLICKPOP'): pg.click('#ap-name'); pg.wait_for_timeout(1500)
     if rng != "10": pg.click(f"#t-range button[data-r='{rng}']"); pg.wait_for_timeout(500)
     if flt: pg.click(f"#t-seg button[data-f='{flt}']"); pg.wait_for_timeout(400)
