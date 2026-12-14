@@ -4,7 +4,7 @@ ROOT = os.path.dirname(HERE)          # the repo folder with lakewatch.py
 OUT = os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
 import sys, threading, time, json, math, io, random
 sys.path.insert(0, HERE); sys.path.insert(0, ROOT)
-import lakewatch as L, fake_weather as F
+import lakewatch as L, fake_weather as F, flow_fake
 from PIL import Image, ImageDraw, ImageFilter
 out = sys.argv[1]; sel = sys.argv[2] if len(sys.argv) > 2 else ""; rng = sys.argv[3] if len(sys.argv) > 3 else "10"; flt = sys.argv[4] if len(sys.argv) > 4 else ""
 L.http_json = lambda url, params: []
@@ -13,6 +13,7 @@ L._status = {"level_ft":793.36,"direction":"rising","rate_ft_per_hr":0.03,"readi
   "full_pond_ft":795.0,"water_temp_f":48.2,"water_temp_delta":-0.1,"water_temp_time":time.strftime("%Y-%m-%dT%H:%M:00", time.localtime(time.time()-31*3600)),"chart_version":"1","weather": L.summarize_weather(F.build())}
 L.ALERT_RANGE_NM = 0; L.updater_loop = lambda: None; L.STATUS_FILE = L.DATA_DIR/"none.json"; L.station_load = lambda: None
 L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0
+L.flow_loop = lambda: None; L._flow = {} if os.environ.get("NOFLOW") else flow_fake.build()
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 H0 = (37.19986, -79.77435)
 def at(dist, brg):

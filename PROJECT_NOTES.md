@@ -35,14 +35,15 @@ On the Pi everything lives in `~/lakewatch/`. The program writes its working fil
 
 The phone app reloads itself after an update (the server sends a version header, and the version includes the alert settings).
 
-## The six display screens (in order)
+## The seven display screens (in order)
 
 1. Weather (shown first; the display returns here 10 minutes after the last touch). Weather-station style dashboard: forecast, outdoor temperature with the lake water temperature beside it, wind, sun and UV, rain, barometer, date and time.
 2. Lake level: level, rising or falling and how fast, reading time, full pond (795.00 ft), water temperature.
 3. Lake charts: past week, month or year, chosen with a Week / Month / Year switch. Holding the small round button in the top-right corner for 3 seconds closes the display to the desktop.
-4. Radar: MRMS radar (NEXRAD as a fallback) looping on a flat dark map with roads, states, major lakes and rivers, and cities about Roanoke's size and up.
-5. METAR/TAF for Roanoke (KROA), in a modern card layout.
-6. Air traffic: live aircraft on a satellite map (2.5 to 50 NM; starts at 25). Tap a plane or a list row for its photo, route and stats. Filter tabs: Nearby, Commercial, Private, Military, Helo. The count box and the scrolling aircraft list sit in the right-hand panel.
+4. Smith Mountain Project Flow: copy of the lakelevels.org "Project Flow" chart. USGS gauges into SML (Roanoke at Niagara 02056000, Blackwater 02056900, Back Creek 02056650) and Leesville (Pigg 02058400), SML level and fill bar, estimated inflow, Leesville Dam outflow, net flow, 30-day change, Leesville level vs 613.00, downstream Altavista 02060500 and Brookneal 02062500. Pigg's card has a line drawn to Leesville (`flowWire()` in the display JS).
+5. Radar: MRMS radar (NEXRAD as a fallback) looping on a flat dark map with roads, states, major lakes and rivers, and cities about Roanoke's size and up.
+6. METAR/TAF for Roanoke (KROA), in a modern card layout.
+7. Air traffic: live aircraft on a satellite map (2.5 to 50 NM; starts at 25). Tap a plane or a list row for its photo, route and stats. Filter tabs: Nearby, Commercial, Private, Military, Helo. The count box and the scrolling aircraft list sit in the right-hand panel.
 
 Navigation: swipe, or tap the hidden edge zones (faint arrows show for a few seconds after a touch). The screen order is the `SCREENS` list in the display JavaScript.
 
@@ -69,6 +70,7 @@ Navigation: swipe, or tap the hidden edge zones (faint arrows show for a few sec
 | Water temperature | sml.today `data.js` (`tempw`). Their sensor sometimes stops reporting; the screens then show the last reading dimmed with its age, and dashes after a week. |
 | Weather | Open-Meteo, until a home weather station is connected (Tempest over UDP port 50222, or Ecowitt on port 8081; both are always listening) |
 | METAR/TAF | aviationweather.gov |
+| Project Flow | USGS Water Data API `continuous` collection, last 3 hours for all six gauges in one request every 15 min (the old waterservices.usgs.gov shuts down in early 2027). AEP's https://www.aep.com/recreation/hydro/ page for SML/Leesville forebay levels and Leesville tail water cfs (the Roanoke River table) plus the daily 5 AM notice. Estimated inflow = storage change of both lakes over ~6 h (SML 20,600 acres, Leesville 3,400) + Leesville outflow; the Pi keeps its own level history in `data/flow_history.json` (40 days) for this and the 30-day change. `USGS_API_KEY` optional. |
 | Radar | Iowa Environmental Mesonet tiles (MRMS, NEXRAD fallback) on a USGS National Map base |
 | Aircraft, routes, photos | See "Air traffic details" |
 

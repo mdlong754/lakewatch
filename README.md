@@ -1,13 +1,14 @@
 # Smith Mountain Lake level display
 
-A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing six screens you flip through:
+A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing seven screens you flip through:
 
 1. **Hardy, VA weather** (shown first): a weather-station style dashboard with the forecast, outdoor temperature, wind, sun and UV, rainfall, barometer, and the date and time
 2. **Lake level**: the latest level, whether it's rising or falling and how fast (ft/hr and in/hr), the date and time of the reading, full pond (795.00 ft) with how far the lake is above or below it, and the water temperature with its hourly trend
 3. **Lake level charts**: past week, month or year, chosen with the Week / Month / Year switch at the top
-4. **Radar**: a live, animated weather radar map centered on STB (a red dot just southeast of Hardy) that loops the last 50 minutes, with a time label, a rain-intensity color key, and + / − buttons to zoom in and out
-5. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA). At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
-6. **Air traffic**: live aircraft within 2.5 to 50 nautical miles of the house on a satellite map, with range rings, trails and altitude colors. Tap any plane on the map or in the list for its photo, airline, aircraft type, route, altitude, climb or descent rate, speed, heading, distance from the house and squawk code. A yellow banner appears when a plane is low and close overhead, and a red flashing banner if anyone nearby squawks an emergency. The WX button lays the latest weather radar over the map.
+4. **Smith Mountain Project Flow**: a picture of the water moving through both lakes, laid out like the chart on lakelevels.org. On the left, the USGS river gauges flowing into Smith Mountain Lake (Roanoke River at Niagara, Blackwater River, Back Creek) and into Leesville Lake (Pigg River), with their total and whether it's rising or falling. In the middle, Smith Mountain Lake's level against full pond, the estimated inflow, the water leaving Leesville Dam, the net flow and the 30-day change. Then Leesville Lake's level against its full pond (613.00 ft) and the dam's outflow, and on the right the Roanoke River downstream at Altavista and Brookneal. All flows are in cubic feet per second (cfs).
+5. **Radar**: a live, animated weather radar map centered on STB (a red dot just southeast of Hardy) that loops the last 50 minutes, with a time label, a rain-intensity color key, and + / − buttons to zoom in and out
+6. **Aviation weather (METAR/TAF)**: Roanoke Regional (KROA). At the top: the airport code, local time, time of the latest report, and the flight category (VFR green, MVFR blue, IFR red, LIFR magenta). Then wind, clouds, any weather (rain, mist, etc.), visibility, altimeter, temperature, field elevation, density altitude and dew point, plus the raw METAR. Underneath: the official forecast (TAF) as one color-coded row per time period.
+7. **Air traffic**: live aircraft within 2.5 to 50 nautical miles of the house on a satellite map, with range rings, trails and altitude colors. Tap any plane on the map or in the list for its photo, airline, aircraft type, route, altitude, climb or descent rate, speed, heading, distance from the house and squawk code. A yellow banner appears when a plane is low and close overhead, and a red flashing banner if anyone nearby squawks an emergency. The WX button lays the latest weather radar over the map.
 
 The charts are the site's own images, so they match smithmountainlakelevel.com exactly: the same axes, the labeled lake-level lines on the right (floodplain, boat floats, SeaDoo floats, full pond, normal pond) and the water temperature.
 
@@ -20,6 +21,8 @@ The air traffic screen uses the free adsb.lol community ADS-B network (airplanes
 The aviation screen uses the National Weather Service's Aviation Weather Center (aviationweather.gov), checked every 10 minutes. METARs normally come out once an hour, so the METAR time on screen is usually 0–60 minutes old; it turns red if the report is more than 2 hours old. Density altitude is calculated from the field elevation, altimeter setting and temperature with the standard formula.
 
 The radar is the National Weather Service's NEXRAD radar, provided as map tiles by the Iowa Environmental Mesonet at Iowa State University and updated about every 5 minutes. It's drawn on the USGS National Map. All three are free and need no account. The radar only downloads while its screen is showing.
+
+The Project Flow screen gets the river flows from the USGS Water Data API (api.waterdata.usgs.gov) and the Smith Mountain and Leesville levels and Leesville Dam outflow from AEP's Water Levels & Flows page (aep.com/recreation/hydro), both checked every 15 minutes. AEP doesn't publish the lakes' inflow hour by hour, so the estimated inflow is worked out from how much both lakes rose or fell over the last 6 hours plus what left Leesville Dam. For the first few hours after the display is set up it shows AEP's daily 5 AM inflow figure instead. The 30-day change also comes from readings the Pi saves itself, so for the first month it shows the change over however many days it has (for example "12-day change"). USGS asks heavy users for a free API key; the display only asks every 15 minutes so it doesn't need one, but one can go in local_settings.py as `USGS_API_KEY = "..."`.
 
 The lake level and charts come from smithmountainlakelevel.com, the same site your dad already uses (it gets its data from AEP every hour). The water temperature comes from sml.today's sensor at the southern end of the lake, which updates every few minutes. It can differ slightly from the rounded temperature on the charts. The display checks the site every 10 minutes. If the internet goes down, it keeps showing the last reading, and a note appears at the bottom once that reading is more than 3 hours old.
 
@@ -165,7 +168,7 @@ Swipe left or right, or tap the left or right edge of the screen. The edges are 
 
 ## Getting to the desktop
 
-On screen 3 (the lake level charts), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
+On the lake level charts screen (screen 3), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
 
 ## Updating remotely
 

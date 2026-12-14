@@ -65,6 +65,9 @@ ALERT_HELICOPTERS = True
 ALERT_MILITARY = True
 LOCAL_ADSB_URL = ""            # optional: an ADS-B receiver on the Pi, e.g. "http://localhost/tar1090/data/aircraft.json"
 FULL_POND_FT = 795.00          # Smith Mountain Lake normal full pond (AEP)
+LEESVILLE_FULL_FT = 613.00     # Leesville Lake normal full pond (AEP)
+FLOW_CHECK_MIN = 15            # Project Flow screen: how often to ask USGS and AEP for new numbers
+USGS_API_KEY = ""              # optional, free from api.waterdata.usgs.gov (put it in local_settings.py)
 CHECK_EVERY_MIN = 10           # the site itself updates about once an hour
 AUTO_CYCLE_SEC = 0             # flip to the next screen on its own every N seconds (0 = only when tapped)
 RETURN_TO_DEFAULT_MIN = 10     # go back to the first (weather) screen this many minutes after the last tap (0 = never)
@@ -1845,6 +1848,184 @@ def updater_loop():
         time.sleep(CHECK_EVERY_MIN * 60)
 
 
+# ---- Project Flow screen: USGS stream gauges + AEP's Smith Mountain / Leesville readings ----
+FLOW_GAUGES = [   # (key, USGS site, name shown)
+    ("roanoke", "02056000", "Roanoke River"),      # at Niagara, into SML
+    ("blackwater", "02056900", "Blackwater River"),  # near Rocky Mount, into SML
+    ("backcreek", "02056650", "Back Creek"),        # near Dundee, into SML
+    ("pigg", "02058400", "Pigg River"),            # near Sandy Level, into Leesville
+    ("altavista", "02060500", "Altavista"),         # Roanoke River below Leesville Dam
+    ("brookneal", "02062500", "Brookneal"),
+]
+FLOW_INTO_LAKES = ("roanoke", "blackwater", "backcreek", "pigg")
+USGS_URL = "https://api.waterdata.usgs.gov/ogcapi/v0/collections/continuous/items"
+AEP_HYDRO_URL = "https://www.aep.com/recreation/hydro/"
+SML_ACRES, LEESVILLE_ACRES = 20600, 3400   # lake surface areas, for turning level changes into cfs
+FLOW_HIST_FILE = DATA_DIR / "flow_history.json"
+_flow = {}
+
+
+def usgs_flows():
+    """Last 3 hours of discharge (cfs) for the gauges, in one request. Returns {key: [(epoch, cfs), ...]}."""
+    q = {"f": "json", "parameter_code": "00060", "time": "PT3H", "limit": "1000",
+         "properties": "monitoring_location_id,time,value",
+         "monitoring_location_id": ",".join("USGS-" + s for _, s, _ in FLOW_GAUGES)}
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    if USGS_API_KEY:
+        headers["X-Api-Key"] = USGS_API_KEY
+    req = urllib.request.Request(USGS_URL + "?" + urllib.parse.urlencode(q), headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        feats = json.loads(r.read()).get("features", [])
+    by_site = {s: k for k, s, _ in FLOW_GAUGES}
+    out = {}
+    for f in feats:
+        p = f.get("properties", {})
+        k = by_site.get(str(p.get("monitoring_location_id", "")).replace("USGS-", ""))
+        try:
+            v = float(p["value"])
+            t = datetime.fromisoformat(p["time"].replace("Z", "+00:00")).timestamp()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if k:
+            out.setdefault(k, []).append((t, v))
+    for k in out:
+        out[k].sort()
+    return out
+
+
+def parse_aep(html):
+    """Pull Smith Mountain / Leesville numbers out of AEP's Water Levels & Flows page."""
+    text = re.sub(r"\s+", " ", re.sub(r"<script.*?</script>|<[^>]+>", " ", html, flags=re.S))
+    i = text.find("Roanoke River Project")
+    if i < 0:
+        raise ValueError("AEP page: no Roanoke River table")
+    sec = text[i:i + 1500]
+    def nums(name):
+        m = re.search(name + r" ((?:\S+ ){3}\S+)", sec)
+        if not m:
+            raise ValueError(f"AEP page: no {name} row")
+        vals = []
+        for x in m.group(1).split():
+            n = re.match(r"\d+(?:\.\d+)?", x.replace(",", ""))
+            vals.append(float(n.group(0)) if n else None)
+        return vals   # full pond, forebay, tail water ft, tail water cfs
+    sml, lee = nums("Smith Mountain"), nums("Leesville")
+    out = {"sml_ft": sml[1], "lee_ft": lee[1], "lee_out_cfs": lee[3]}
+    if out["sml_ft"] is None or not 700 < out["sml_ft"] < 820:
+        raise ValueError(f"AEP page: odd Smith Mountain level {out['sml_ft']}")
+    m = re.search(r"Data last updated on (\w{3} \d{1,2} \d{4}, \d{1,2}:\d{2} [AP]M)", sec)
+    if m:
+        out["aep_time"] = datetime.strptime(m.group(1), "%b %d %Y, %I:%M %p").isoformat()
+    m = re.search(r"discharge from Leesville was ([\d,]+) CFS", text)
+    if m:
+        out["lee_out_day_cfs"] = float(m.group(1).replace(",", ""))
+    m = re.search(r"inflow to the Smith Mountain Project.{0,80}? was ([\d,]+) CFS", text)
+    if m:
+        out["aep_inflow_cfs"] = float(m.group(1).replace(",", ""))
+    return out
+
+
+def aep_readings():
+    req = urllib.request.Request(AEP_HYDRO_URL, headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return parse_aep(r.read().decode("utf-8", errors="replace"))
+
+
+def _flow_hist_load():
+    try:
+        return json.loads(FLOW_HIST_FILE.read_text())
+    except Exception:
+        return []
+
+
+def _hist_at(hist, t, key):
+    """The history value closest to time t (epoch seconds), and its time."""
+    best = min((h for h in hist if h.get(key) is not None), key=lambda h: abs(h["t"] - t), default=None)
+    return (best["t"], best[key]) if best else (None, None)
+
+
+def flow_once():
+    global _flow
+    now = time.time()
+    with _lock:
+        new = dict(_flow)
+    new["checked"] = datetime.now().isoformat(timespec="seconds")
+    errs = []
+    try:
+        series = usgs_flows()
+        gauges, t_latest = {}, None
+        for k, site, name in FLOW_GAUGES:
+            s = series.get(k)
+            if s:
+                gauges[k] = {"name": name, "site": site, "cfs": s[-1][1], "time": datetime.fromtimestamp(s[-1][0]).isoformat()}
+                t_latest = max(t_latest or 0, s[-1][0])
+        new["gauges"], new["usgs_time"] = gauges, datetime.fromtimestamp(t_latest).isoformat() if t_latest else None
+        # trend of the gauged total: now vs about an hour earlier
+        def total_at(t):
+            vals = []
+            for k in FLOW_INTO_LAKES:
+                s = [p for p in series.get(k, []) if p[0] <= t]
+                if not s:
+                    return None
+                vals.append(s[-1][1])
+            return sum(vals)
+        tot_now, tot_then = total_at(now), total_at(now - 3600)
+        new["gauged_total"] = tot_now
+        new["gauged_trend"] = round(tot_now - tot_then, 1) if tot_now is not None and tot_then is not None else None
+    except Exception as e:
+        errs.append(f"USGS: {e}")
+    try:
+        a = aep_readings()
+        new.update(a)
+        hist = [h for h in _flow_hist_load() if now - h["t"] < 40 * 86400]
+        if not hist or now - hist[-1]["t"] > 600:
+            hist.append({"t": now, "sml": a["sml_ft"], "lee": a["lee_ft"]})
+        # keep every reading for 2 days, then one every 3 hours
+        thin, last = [], None
+        for h in hist:
+            if now - h["t"] < 2 * 86400 or last is None or h["t"] - last >= 3 * 3600:
+                thin.append(h); last = h["t"]
+        FLOW_HIST_FILE.write_text(json.dumps(thin))
+        # storage change of both lakes over the last ~6 hours -> net flow; plus the dam outflow -> inflow
+        t0, sml0 = _hist_at(thin, now - 6 * 3600, "sml")
+        _, lee0 = _hist_at(thin, now - 6 * 3600, "lee")
+        new["net_cfs"] = new["inflow_cfs"] = None
+        if t0 and now - t0 >= 3 * 3600 and a["lee_ft"] is not None and lee0 is not None:
+            acre_ft = (a["sml_ft"] - sml0) * SML_ACRES + (a["lee_ft"] - lee0) * LEESVILLE_ACRES
+            new["net_cfs"] = round(acre_ft * 43560 / (now - t0))
+            if a.get("lee_out_cfs") is not None:
+                new["inflow_cfs"] = new["net_cfs"] + round(a["lee_out_cfs"])
+                new["inflow_src"] = "levels"
+        if new["inflow_cfs"] is None and a.get("aep_inflow_cfs") is not None:
+            new["inflow_cfs"], new["inflow_src"] = a["aep_inflow_cfs"], "aep"   # AEP's daily 5 AM figure
+            if a.get("lee_out_cfs") is not None:
+                new["net_cfs"] = round(a["aep_inflow_cfs"] - a["lee_out_cfs"])
+        # change over 30 days (or as far back as the history goes)
+        tb, smlb = _hist_at(thin, now - 30 * 86400, "sml")
+        new["change_days"] = round((now - tb) / 86400) if tb else 0
+        new["change_ft"] = round(a["sml_ft"] - smlb, 2) if tb and new["change_days"] >= 1 else None
+    except Exception as e:
+        errs.append(f"AEP: {e}")
+    new["error"] = "; ".join(errs) or None
+    with _lock:
+        _flow = new
+    g = new.get("gauges", {})
+    print(f"[{new['checked']}] flow: SML {new.get('sml_ft')} ft, Leesville {new.get('lee_ft')} ft, "
+          f"out {new.get('lee_out_cfs')} cfs, gauges {', '.join(f'{k} {v['cfs']:.0f}' for k, v in g.items())}"
+          + (f"  ({new['error']})" if new["error"] else ""), flush=True)
+
+
+def flow_loop():
+    while True:
+        try:
+            flow_once()
+        except Exception as e:
+            print(f"flow update failed: {e}", flush=True)
+        time.sleep(FLOW_CHECK_MIN * 60)
+
+
 PAGE = r"""<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1890,6 +2071,41 @@ PAGE = r"""<!doctype html>
   .chart img { height:100%; width:auto; max-width:100%; object-fit:contain; display:block;
               background:#fff; border-radius:1.2vh; }
 
+  /* ---- Project Flow screen ---- */
+  #s-flow { align-items:stretch; justify-content:flex-start; }
+  .fl-head { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:2vh; }
+  .fl-k { font-size:2vh; letter-spacing:.2em; color:var(--muted); text-transform:uppercase; }
+  .fl-t { font-size:4.6vh; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin-top:.4vh; white-space:nowrap; }
+  .fl-ts { font-size:2.1vh; color:var(--muted); text-align:right; line-height:1.5; white-space:nowrap; }
+  .fl-ts .stale { color:var(--down); }
+  .fl-body { flex:1; position:relative; display:grid; grid-template-columns:22fr 2fr 35fr 2fr 22fr 2fr 19fr;
+             grid-template-rows:auto auto; row-gap:2vh; align-items:center; }
+  .fl-sec { font-size:1.8vh; letter-spacing:.14em; font-weight:700; text-transform:uppercase; margin:0 0 1vh .2vw; white-space:nowrap; }
+  .fl-g { border:.25vh solid; border-radius:1.2vh; padding:1.2vh 1vw; margin-bottom:1.3vh; background:rgba(255,255,255,.02); }
+  .fl-g .n { font-size:2.3vh; white-space:nowrap; }
+  .fl-g .v { font-size:4.6vh; font-weight:700; margin-top:.2vh; white-space:nowrap; }
+  .fl-g .v small, .fl-u { font-size:2.3vh; font-weight:400; color:var(--muted); margin-left:.4vw; }
+  .fl-g.old .v { color:var(--muted); }
+  .fl-in .fl-g { border-color:#3fbf8f; } .fl-in .fl-g .n, .fl-in .fl-sec { color:#6be0b0; }
+  .fl-lee .fl-sec, .fl-lee .n { color:#b48cff; } .fl-lee .fl-g { border-color:#7d5cff; }
+  .fl-dn .fl-g { border-color:#4ea4ff; } .fl-dn .fl-g .n, .fl-dn .fl-sec { color:#7fc0ff; }
+  .fl-chev { text-align:center; font-size:4vh; color:var(--muted); }
+  .fl-tot { font-size:2.2vh; color:var(--muted); line-height:1.4; } .fl-tot b { color:var(--text); }
+  .fl-sml { border:.3vh solid #3fbf8f; border-radius:1.6vh; background:#0f3a33; padding:2.6vh 1.6vw; display:flex; gap:1.4vw; }
+  .fl-bar { width:2.2vw; border-radius:1vh; background:#1c4a40; position:relative; overflow:hidden; flex:none; }
+  .fl-bar i { position:absolute; left:0; right:0; bottom:0; background:#14a06a; border-radius:1vh; }
+  .fl-bk { font-size:2.2vh; letter-spacing:.14em; font-weight:700; color:#6be0b0; white-space:nowrap; }
+  .fl-bl { font-size:12.5vh; font-weight:700; line-height:1; margin:.6vh 0; white-space:nowrap; }
+  .fl-bd { font-size:2.8vh; color:#ffb24a; white-space:nowrap; }
+  .fl-stats { display:grid; grid-template-columns:1fr 1fr; gap:2.2vh 1.6vw; margin-top:3vh; }
+  .fl-stats .l { font-size:2.3vh; color:var(--muted); white-space:nowrap; }
+  .fl-stats .v { font-size:4vh; font-weight:700; margin-top:.2vh; white-space:nowrap; }
+  .fl-blue { color:#5ab4ff; } .fl-red { color:#ff6f6f; } .fl-green { color:#6bf08f; } .fl-orange { color:#ffb24a; }
+  .fl-lk { border:.3vh solid #7d5cff; border-radius:1.6vh; background:#1a1d3a; padding:2.2vh 1.2vw; }
+  .fl-lk .fl-bl { font-size:7.5vh; } .fl-lk .s { font-size:2.3vh; color:var(--muted); margin-top:.4vh; white-space:nowrap; }
+  .fl-lk hr { border:none; border-top:.2vh solid #3d3480; margin:2vh 0; }
+  .fl-lk .l { font-size:2.3vh; color:var(--muted); white-space:nowrap; } .fl-lk .v { font-size:5vh; font-weight:700; white-space:nowrap; }
+  #fl-wire { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
   /* ---- weather screen (screen 5) ---- */
   #s-weather { padding:1.6vh 2.8vw 6.2vh; display:none; background:#000; }
   #s-weather.show { display:grid; }
@@ -2216,6 +2432,35 @@ PAGE = r"""<!doctype html>
       <g class="glyph"><path d="M21 15h-5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M26 18l6 6-6 6"/><path d="M32 24H20"/></g></svg>
   </button></div>
 
+<div class="screen" id="s-flow">
+  <div class="fl-head"><div><div class="fl-k">USGS stream gauges &middot; AEP Leesville Dam</div>
+    <div class="fl-t">Smith Mountain Project Flow</div></div>
+    <div class="fl-ts"><span id="fl-time">--</span><br>flows in cfs &middot; levels in ft above sea level</div></div>
+  <div class="fl-body" id="fl-body">
+    <div class="fl-in" style="grid-column:1;grid-row:1"><div class="fl-sec">Into Smith Mtn Lake</div>
+      <div id="fl-g-in"></div><div class="fl-tot" id="fl-tot"></div></div>
+    <div class="fl-chev" style="grid-column:2;grid-row:1">&#8250;</div>
+    <div class="fl-sml" style="grid-column:3;grid-row:1">
+      <div class="fl-bar"><i id="fl-fill" style="height:0"></i></div>
+      <div style="flex:1;min-width:0"><div class="fl-bk">SMITH MOUNTAIN LAKE</div><div class="fl-bl" id="fl-sml">---.--</div>
+        <div class="fl-bd" id="fl-smld"></div>
+        <div class="fl-stats">
+          <div><div class="l">Estimated inflow</div><div class="v fl-blue" id="fl-in">--</div></div>
+          <div><div class="l">Leaving Leesville</div><div class="v fl-red" id="fl-out">--</div></div>
+          <div><div class="l">Net flow</div><div class="v" id="fl-net">--</div></div>
+          <div><div class="l" id="fl-chl">30-day change</div><div class="v" id="fl-ch">--</div></div></div></div></div>
+    <div class="fl-chev" style="grid-column:4;grid-row:1">&#8250;</div>
+    <div class="fl-lee" style="grid-column:5;grid-row:1"><div class="fl-lk" id="fl-leecard">
+      <div class="fl-sec" style="margin-left:0">Leesville Lake</div><div class="fl-bl" id="fl-lee">---.--</div>
+      <div class="s" id="fl-leed"></div><hr>
+      <div class="l">Outflow &middot; Leesville Dam</div><div class="v fl-red"><span id="fl-lout">--</span><span class="fl-u">cfs</span></div>
+      <div class="s" id="fl-lday"></div></div></div>
+    <div class="fl-chev" style="grid-column:6;grid-row:1">&#8250;</div>
+    <div class="fl-dn" style="grid-column:7;grid-row:1"><div class="fl-sec">Roanoke River below</div><div id="fl-g-dn"></div></div>
+    <div class="fl-lee" style="grid-column:1;grid-row:2"><div class="fl-sec">Into Leesville Lake</div><div id="fl-g-lee"></div></div>
+    <svg id="fl-wire"></svg>
+  </div>
+</div>
 <div class="screen" id="s-weather">
   <div class="wp" id="w-fc"><span class="src model" data-src="forecast"></span>
     <h3>Forecast</h3>
@@ -2365,7 +2610,8 @@ PAGE = r"""<!doctype html>
 
 <script>
 const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
-const SCREENS = ['weather', 'info', 'charts', 'radar', 'metar', 'traffic'];
+const FULL_POND = __FULLPOND__, LEE_FULL = __LEEFULL__;
+const SCREENS = ['weather', 'info', 'charts', 'flow', 'radar', 'metar', 'traffic'];
 let idx = 0, version = '', resetTimer = null;
 const chartUrl = window.chartUrl || ((r, v) => `/chart/${r}.gif?v=${v}`);
 const getStatus = window.getStatus || (async () => (await fetch('/api/status', {cache:'no-store'})).json());
@@ -2378,6 +2624,7 @@ function show(i) {
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === idx));
   $('foot').style.display = SCREENS[idx] === 'info' ? '' : 'none';     // lake reading warnings belong to the level screen
   if (SCREENS[idx] === 'weather') requestAnimationFrame(fitTemp);
+  if (SCREENS[idx] === 'flow') requestAnimationFrame(flowWire);
   if (SCREENS[idx] === 'radar') startRadar(); else stopRadar();
   if (SCREENS[idx] === 'traffic') startTraffic(); else stopTraffic();
   if (typeof checkAlerts === 'function' && $('alert-pop')) checkAlerts();
@@ -2799,6 +3046,66 @@ setInterval(() => { $('m-local').textContent = fmtTime(new Date()); }, 1000);
 
 const fmtTime = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
 const fmtDate = d => d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric', year:'numeric'});
+// ---- Project Flow screen ----
+const fmtN = v => v == null ? '--' : Math.round(v).toLocaleString('en-US');
+const fmtS = v => v == null ? '--' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString('en-US');
+function flowCard(g, id) {
+  if (!g) return '';
+  const old = g.time && (Date.now() - new Date(g.time).getTime()) > 6 * 3.6e6;
+  return `<div class="fl-g${old ? ' old' : ''}"${id ? ` id="${id}"` : ''} style="${id ? 'margin:0' : ''}"><div class="n">${g.name}</div>` +
+         `<div class="v">${fmtN(g.cfs)}<small>cfs</small></div></div>`;
+}
+function flowWire() {
+  const body = $('fl-body'), p = $('fl-pigg'), l = $('fl-leecard'), w = $('fl-wire');
+  if (!body || !p || !l || !body.offsetWidth) { if (w) w.innerHTML = ''; return; }
+  const b = body.getBoundingClientRect(), pr = p.getBoundingClientRect(), lr = l.getBoundingClientRect();
+  const y = pr.top + pr.height / 2 - b.top, x1 = pr.right - b.left, x2 = lr.left + lr.width / 2 - b.left, y2 = lr.bottom - b.top;
+  const r = Math.min(14, (y - y2) / 2), a = innerHeight * 0.012;
+  w.innerHTML = `<path d="M${x1} ${y} H${x2 - r} Q${x2} ${y} ${x2} ${y - r} V${y2 + 6}" fill="none" stroke="#7d8db0" stroke-width="3"/>` +
+    `<path d="M${x2 - a} ${y2 + a + 6} L${x2} ${y2 + 6} L${x2 + a} ${y2 + a + 6}" fill="none" stroke="#7d8db0" stroke-width="3"/>`;
+}
+addEventListener('resize', flowWire);
+function renderFlow(f) {
+  if (!f) return;
+  const g = f.gauges || {};
+  $('fl-g-in').innerHTML = ['roanoke', 'blackwater', 'backcreek'].map(k => flowCard(g[k])).join('') ||
+    '<div class="fl-tot">No gauge readings yet</div>';
+  $('fl-g-lee').innerHTML = flowCard(g.pigg, 'fl-pigg');
+  $('fl-g-dn').innerHTML = ['altavista', 'brookneal'].map(k => flowCard(g[k])).join('');
+  const tr = f.gauged_trend;
+  $('fl-tot').innerHTML = f.gauged_total == null ? '' : `Gauged total <b>${fmtN(f.gauged_total)}</b> cfs` +
+    (tr == null ? '' : ` &middot; <b class="${tr > 0 ? 'fl-green' : tr < 0 ? 'fl-orange' : ''}">` +
+      `${Math.abs(tr) < 1 ? 'steady' : (tr > 0 ? 'rising ' : 'falling ') + Math.abs(tr).toFixed(0) + ' cfs/hr'}</b>`);
+  if (f.sml_ft != null) {
+    const d = f.sml_ft - FULL_POND;
+    $('fl-sml').textContent = f.sml_ft.toFixed(2);
+    $('fl-smld').textContent = Math.abs(d) < 0.005 ? `At full pond (${FULL_POND.toFixed(2)})` :
+      `${Math.abs(d).toFixed(2)} ft ${d < 0 ? 'below' : 'above'} full pond (${FULL_POND.toFixed(2)})`;
+    $('fl-fill').style.height = Math.max(0, Math.min(100, (f.sml_ft - 785) / (FULL_POND - 785) * 100)) + '%';
+  }
+  if (f.lee_ft != null) {
+    const d = f.lee_ft - LEE_FULL;
+    $('fl-lee').textContent = f.lee_ft.toFixed(2);
+    $('fl-leed').textContent = Math.abs(d) < 0.005 ? `At full pond (${LEE_FULL.toFixed(2)})` :
+      `${Math.abs(d).toFixed(2)} ft ${d < 0 ? 'below' : 'above'} full (${LEE_FULL.toFixed(0)})`;
+  }
+  $('fl-lout').textContent = fmtN(f.lee_out_cfs);
+  $('fl-out').textContent = f.lee_out_cfs == null ? '--' : fmtN(f.lee_out_cfs) + ' cfs';
+  $('fl-lday').textContent = f.lee_out_day_cfs == null ? 'last hour average' : `24-hr average ${fmtN(f.lee_out_day_cfs)} cfs`;
+  $('fl-in').textContent = f.inflow_cfs == null ? '--' : fmtN(f.inflow_cfs) + ' cfs';
+  $('fl-net').textContent = f.net_cfs == null ? '--' : fmtS(f.net_cfs) + ' cfs';
+  $('fl-net').className = 'v' + (f.net_cfs > 0 ? ' fl-green' : f.net_cfs < 0 ? ' fl-orange' : '');
+  const cd = f.change_days || 0;
+  $('fl-chl').textContent = (cd >= 29 || !cd ? '30' : cd) + '-day change';
+  $('fl-ch').textContent = f.change_ft == null ? (f.sml_ft == null ? '--' : 'building') : (f.change_ft > 0 ? '+' : f.change_ft < 0 ? '−' : '') +
+    Math.abs(f.change_ft).toFixed(2) + ' ft';
+  $('fl-ch').className = 'v' + (f.change_ft == null ? '' : f.change_ft >= 0 ? ' fl-blue' : ' fl-orange');
+  const t = s => s ? fmtTime(new Date(s)) : '--';
+  const stale = f.aep_time && (Date.now() - new Date(f.aep_time).getTime()) > 3 * 3.6e6;
+  $('fl-time').innerHTML = `USGS ${t(f.usgs_time)} &middot; <span class="${stale ? 'stale' : ''}">AEP ${t(f.aep_time)}</span>` +
+    (!f.gauges && f.sml_ft == null ? ' &middot; <span class="stale">waiting for first reading</span>' : '');
+  if (SCREENS[idx] === 'flow') requestAnimationFrame(flowWire);
+}
 async function refresh() {
   const st = $('status');
   try {
@@ -2842,6 +3149,7 @@ async function refresh() {
     if (s.chart_version !== version) { version = s.chart_version || ''; loadCharts(); }
     try { renderWeather(s.weather); } catch (e) { console.log('weather', e); }
     try { renderMetar(s.aviation); } catch (e) { console.log('metar', e); }
+    try { renderFlow(s.flow); } catch (e) { console.log('flow', e); }
   } catch (e) {
     st.textContent = 'Display offline'; st.className = 'stale';
   }
@@ -3259,6 +3567,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             page = (PAGE.replace("__RESET__", str(RETURN_TO_DEFAULT_MIN))
                         .replace("__CYCLE__", str(AUTO_CYCLE_SEC))
+                        .replace("__FULLPOND__", str(FULL_POND_FT)).replace("__LEEFULL__", str(LEESVILLE_FULL_FT))
                         .replace("__WLAT__", str(WEATHER_LAT)).replace("__WLON__", str(WEATHER_LON))
                         .replace("__WPLACE__", WEATHER_PLACE.replace("'", ""))
                         .replace("__RZOOM__", str(RADAR_ZOOM))
@@ -3277,6 +3586,8 @@ class Handler(BaseHTTPRequestHandler):
                 st["weather"] = merge_station(st.get("weather"))
             except Exception as e:
                 print(f"station merge failed: {e}", flush=True)
+            with _lock:
+                st["flow"] = dict(_flow)
             body = json.dumps(st).encode()
             self._send(200, "application/json", body)
         elif path == "/api/traffic":
@@ -4401,6 +4712,7 @@ def main():
             pass
     station_load()
     threading.Thread(target=updater_loop, daemon=True).start()
+    threading.Thread(target=flow_loop, daemon=True).start()
     threading.Thread(target=stock_prefetch_loop, daemon=True).start()
     threading.Thread(target=vrs_prewarm_loop, daemon=True).start()
     if STATION_PORT:
