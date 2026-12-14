@@ -16,17 +16,18 @@ L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0
 L.flow_loop = lambda: None; L._flow = flow_fake.build()
 if os.environ.get("NET"): L._flow["net_cfs"] = int(os.environ["NET"])
 L.lakemap_loop = lambda: None; L._lakemap = lakemap_fake.build(water)
+_saved = {"water": os.environ.get("WATER"), "roads": os.environ.get("ROADS")}
+L.lakemap_base = lambda name: open(_saved[name], "rb").read() if _saved.get(name) and os.path.exists(_saved[name]) else None
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 from playwright.sync_api import sync_playwright
-def local(path):
-    return lambda r: r.fulfill(body=open(path, "rb").read(), content_type="image/png") if path and os.path.exists(path) else r.abort()
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
     pg = b.new_page(viewport={"width": 1920, "height": 1200}); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.route("**/hydro.nationalmap.gov/**", local(os.environ.get("WATER")))
-    pg.route("**/carto.nationalmap.gov/**", local(os.environ.get("ROADS")))
     pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1200)
     pg.evaluate("show(SCREENS.indexOf('lakemap'))"); pg.wait_for_timeout(1500)
+    if os.environ.get("WIDEFONT"):   # roughly how much wider the Pi's fonts are
+        pg.add_style_tag(content="#lm-stage, #lm-stage * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }")
+        pg.evaluate("renderLakeMap()"); pg.wait_for_timeout(300)
     if pop: pg.click(f".lm-boat[data-k='{pop}']"); pg.wait_for_timeout(300)
     pg.screenshot(path=out); print("errors:", errs)
     b.close()

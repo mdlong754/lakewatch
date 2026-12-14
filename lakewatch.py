@@ -2355,6 +2355,8 @@ def lakemap_loop():
             _lakemap = json.loads(LAKEMAP_FILE.read_text())
         except Exception:
             pass
+    for name in ("water", "roads"):
+        lakemap_base(name)
     last_gas = 0
     while True:
         new, errs = dict(_lakemap), []
@@ -2381,6 +2383,48 @@ def lakemap_loop():
         if errs:
             print(f"lake map: {new['error']}", flush=True)
         time.sleep(LAKEMAP_BOAT_CHECK_MIN * 60)
+
+
+# The lake map's base picture (lake outline and main roads) comes from the USGS National Map. Its
+# servers are slow and sometimes time out, so the Pi fetches each picture once and keeps it in data/.
+LAKEMAP_VIEW = (37.118, -79.672, 156543.03392 / 2 ** 13 / 0.6, 1920, 1200)   # center, meters per pixel, size
+_lakemap_base_lock = threading.Lock()
+
+
+def lakemap_base_url(name):
+    lat, lon, res, w, h = LAKEMAP_VIEW
+    mx = lon * 20037508.34 / 180
+    my = math.log(math.tan((90 + lat) * math.pi / 360)) * 6378137
+    box = ",".join(f"{v:.1f}" for v in (mx - w / 2 * res, my - h / 2 * res, mx + w / 2 * res, my + h / 2 * res))
+    q = f"bbox={box}&bboxSR=3857&imageSR=3857&size={w},{h}&dpi=96&format=png32&transparent=true&f=image"
+    if name == "water":
+        noline = {"type": "esriSLS", "style": "esriSLSNull", "color": [0, 0, 0, 0], "width": 0}
+        layer = [{"id": 931, "source": {"type": "mapLayer", "mapLayerId": 10}, "minScale": 0, "maxScale": 0,
+                  "definitionExpression": "AREASQKM >= 0.05",
+                  "drawingInfo": {"renderer": {"type": "simple", "symbol": {"type": "esriSFS", "style": "esriSFSSolid",
+                                                                           "color": [46, 110, 170, 255], "outline": noline}}}}]
+        return ("https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export?" + q +
+                "&dynamicLayers=" + urllib.parse.quote(json.dumps(layer, separators=(",", ":"))))
+    return "https://carto.nationalmap.gov/arcgis/rest/services/transportation/MapServer/export?" + q + "&layers=show:8,9,29,30"
+
+
+def lakemap_base(name):
+    """The saved base picture, fetching it from USGS first if the Pi doesn't have it yet. None if USGS fails."""
+    f = DATA_DIR / f"lakemap_{name}.png"
+    with _lakemap_base_lock:
+        if f.exists() and f.stat().st_size > 1000:
+            return f.read_bytes()
+        for attempt in range(3):
+            try:
+                img = http(lakemap_base_url(name), timeout=90)
+                if img[:8] == b"\x89PNG\r\n\x1a\n" and len(img) > 1000:
+                    f.write_bytes(img)
+                    return img
+                print(f"lake map {name}: USGS sent something other than a picture", flush=True)
+            except Exception as e:
+                print(f"lake map {name}: {e}", flush=True)
+            time.sleep(5)
+    return None
 
 
 # Michael's cut-out boat pictures (WebP), served at /lakemap/hotdog.webp and /lakemap/icecream.webp
@@ -2979,7 +3023,7 @@ PAGE = r"""<!doctype html>
   .lm-pin { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%; background:#ffb020; border:3px solid #fff; box-shadow:0 0 0 2px rgba(0,0,0,.4); }
   .lm-bpin { position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:#fff; border:3px solid #e2455a; }
   .lm-bpin.on { background:#5cd18a; }
-  .lm-card { position:absolute; background:rgba(22,52,80,.95); border-radius:16px; padding:14px 18px; box-shadow:0 6px 24px rgba(0,0,0,.45); }
+  .lm-card { position:absolute; left:0; top:0; min-width:300px; background:rgba(22,52,80,.95); border-radius:16px; padding:14px 18px; box-shadow:0 6px 24px rgba(0,0,0,.45); }
   .lm-hd { display:flex; gap:12px; align-items:center; margin-bottom:8px; }
   .lm-ic { font-size:34px; width:52px; height:52px; border-radius:12px; display:flex; align-items:center; justify-content:center; flex:none; background:#ffb020; color:#1a1200; }
   .lm-ic svg { width:1em; height:1em; }
@@ -2992,7 +3036,7 @@ PAGE = r"""<!doctype html>
   .lm-boat { position:absolute; filter:drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
   .lm-boat img { width:100%; display:block; }
   .lm-bl { position:absolute; left:50%; transform:translateX(-50%); bottom:-34px; background:rgba(22,52,80,.95); padding:4px 12px; border-radius:999px; font-size:19px; font-weight:700; white-space:nowrap; }
-  #lm-pop { position:absolute; display:none; background:rgba(22,52,80,.97); border-radius:16px; padding:16px 20px; width:350px; box-shadow:0 6px 24px rgba(0,0,0,.5); border:2px solid #e2455a; }
+  #lm-pop { position:absolute; display:none; background:rgba(22,52,80,.97); border-radius:16px; padding:16px 20px; min-width:350px; box-shadow:0 6px 24px rgba(0,0,0,.5); border:2px solid #e2455a; }
   #lm-pop.on { border-color:#5cd18a; }
   #lm-pop .st { font-size:18px; color:#ff8a65; margin:2px 0 10px; } #lm-pop.on .st { color:#5cd18a; }
   .lm-kv { display:flex; justify-content:space-between; gap:14px; font-size:18px; color:var(--muted); padding:4px 0; white-space:nowrap; }
@@ -4289,15 +4333,12 @@ function lmFit() {
 function lmBuild() {
   if (LM.built) return;
   LM.built = true;
-  const box = nmBox(LM_LAT, LM_LON, LM_RES, LM_W, LM_H), enc = x => encodeURIComponent(JSON.stringify(x));
-  const water = [dyn(931, 10, {definitionExpression: 'AREASQKM >= 0.05', drawingInfo: {showLabels: false, renderer: {type: 'simple',
-                   symbol: {type: 'esriSFS', style: 'esriSFSSolid', color: [46, 110, 170, 255], outline: NOLINE}}}})];
-  const w = $('lm-water'), r = $('lm-roads');
-  w.dataset.fb = nmUrl(NM_HYDRO, box, LM_W, LM_H, 1, 'layers=show:10');
-  w.onerror = () => { if (w.dataset.fb) { w.src = w.dataset.fb; w.dataset.fb = ''; } };
-  w.src = nmUrl(NM_HYDRO, box, LM_W, LM_H, 1, 'dynamicLayers=' + enc(water));
-  r.onerror = () => { r.style.display = 'none'; };
-  r.src = nmUrl(NM_CARTO + 'transportation/MapServer/export', box, LM_W, LM_H, 1, 'layers=show:8,9,29,30');
+  // the Pi fetches these from USGS once and keeps them; if it can't yet, try again in a minute
+  ['water', 'roads'].forEach(n => {
+    const im = $('lm-' + n);
+    im.onerror = () => setTimeout(() => { im.src = `/lakemap/${n}.png?t=${Date.now()}`; }, 60000);
+    im.src = `/lakemap/${n}.png`;
+  });
   $('lm-lg-gas').innerHTML = LM_GAS; $('lm-lg-dam').innerHTML = LM_DAMICON;
 }
 function lmShow() { lmFit(); lmBuild(); renderLakeMap(); }
@@ -4312,43 +4353,51 @@ function lmSeen(iso) {
 }
 const lmHits = r => LM.taken.some(t => r[0] < t[0] + t[2] && t[0] < r[0] + r[2] && r[1] < t[1] + t[3] && t[1] < r[1] + r[3]);
 function renderLakeMap() {
-  if (!LM.built) return;
+  if (!LM.built || SCREENS[idx] !== 'lakemap') return;   // cards are measured, so only while showing
   const D = LM.data || {}, F = LM.flow || {};
   let lines = '', marks = '';
-  LM.taken = [[40, 30, 650, 115], [40, 1105, 640, 60], [700, 1130, 520, 60]];   // title, legend, page dots
   const line = (x1, y1, x2, y2) => { lines += `<line x1="${x1.toFixed(0)}" y1="${y1.toFixed(0)}" x2="${x2.toFixed(0)}" y2="${y2.toFixed(0)}"/>`; };
   // house
   const [hx, hy] = lmXY(LM_HOME[0], LM_HOME[1]);
   marks += `<div class="lm-home" style="left:${hx}px;top:${hy}px"></div><div class="lm-homel" style="left:${hx + 16}px;top:${hy - 14}px">${lmEsc(RADAR.label)}</div>`;
-  // marinas: pin + gas price card
+  // Cards size themselves to their text (the Pi's fonts are wider than a laptop's). Each one is placed
+  // after it's drawn: a card to the left of its pin keeps its right edge put, one to the right its left edge.
+  const cards = [];
   (D.marinas || []).forEach((m, i) => {
     if (m.lat == null) return;
     const [x, y] = lmXY(m.lat, m.lon), off = LM_CARDS[m.name] || [40, -100 - i * 40];
-    const cw = 300, cx = lmClamp(x + off[0], 20, LM_W - cw - 20), cy = lmClamp(y + off[1], 160, LM_H - 260);
-    line(x, y, cx + (cx < x ? cw : 20), cy + (cx < x ? 110 : 120));
     const rows = (m.prices || []).map(p => `<div class="lm-pr"><span>${lmEsc(p.grade.replace(/ ?10% Ethanol/i, ' E10'))}</span><b>$${p.price.toFixed(2)}</b></div>`).join('') ||
       '<div class="lm-pr"><span>No price listed</span><b>--</b></div>';
     const upd = (m.updated || '').split(' ')[0];
-    LM.taken.push([cx, cy, cw, 70 + 47 * Math.max(1, (m.prices || []).length)]);
-    marks += `<div class="lm-pin" style="left:${x}px;top:${y}px"></div>
-      <div class="lm-card" style="left:${cx}px;top:${cy}px;width:${cw}px"><div class="lm-hd"><span class="lm-ic">${LM_GAS}</span>
-      <div><div class="lm-nm">${lmEsc(m.name)}</div><div class="lm-sb">${upd ? 'Updated ' + lmEsc(upd) : ''}</div></div></div>${rows}</div>`;
+    cards.push({x, y, left: off[0] < 0, ex: off[0] < 0 ? x + off[0] + 300 : x + off[0], ey: y + off[1],
+      html: `<div class="lm-pin" style="left:${x}px;top:${y}px"></div>
+      <div class="lm-card"><div class="lm-hd"><span class="lm-ic">${LM_GAS}</span>
+      <div><div class="lm-nm">${lmEsc(m.name)}</div><div class="lm-sb">${upd ? 'Updated ' + lmEsc(upd) : ''}</div></div></div>${rows}</div>`});
   });
   // dam: net flow, green when the lakes are gaining water, red when they're losing it
   const [dx, dy] = lmXY(LM_DAM[0], LM_DAM[1]), net = F.net_cfs;
   const col = net > 0 ? '#5cd18a' : net < 0 ? '#ff6b5b' : '#9db3c7';
-  const dcx = lmClamp(dx + 90, 20, LM_W - 360), dcy = lmClamp(dy - 230, 160, LM_H - 220);
-  line(dx, dy, dcx, dcy + 170);
-  LM.taken.push([dcx, dcy, 340, 170]);
   const fmt = v => v == null ? '--' : Math.round(v).toLocaleString();
-  marks += `<div class="lm-pin" style="left:${dx}px;top:${dy}px;background:${col}"></div>
-    <div class="lm-card lm-dam" style="left:${dcx}px;top:${dcy}px;width:340px"><div class="lm-hd"><span class="lm-ic" style="background:${col};color:#fff">${LM_DAMICON}</span>
+  cards.push({x: dx, y: dy, left: false, ex: dx + 90, ey: dy - 230,
+    html: `<div class="lm-pin" style="left:${dx}px;top:${dy}px;background:${col}"></div>
+    <div class="lm-card lm-dam"><div class="lm-hd"><span class="lm-ic" style="background:${col};color:#fff">${LM_DAMICON}</span>
     <div><div class="lm-nm">Smith Mtn Dam</div><div class="lm-sb">Net flow${net == null ? '' : net > 0 ? ' &middot; lake filling' : net < 0 ? ' &middot; lake dropping' : ' &middot; steady'}</div></div></div>
     <div class="v" style="color:${col}">${net == null ? '--' : (net > 0 ? '+' : net < 0 ? '&minus;' : '') + fmt(Math.abs(net))}<small>cfs</small></div>
-    <div class="lm-sb" style="margin-top:6px">Inflow ${fmt(F.inflow_cfs)} &middot; Outflow ${fmt(F.lee_out_cfs)} cfs</div></div>`;
+    <div class="lm-sb" style="margin-top:6px">Inflow ${fmt(F.inflow_cfs)} &middot; Outflow ${fmt(F.lee_out_cfs)} cfs</div></div>`});
   $('lm-lg-dam').style.background = col;
+  $('lm-marks').innerHTML = marks + cards.map(c => c.html).join('');
+  const box = el => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+  LM.taken = [box($('lm-title')), box($('lm-legend')), [700, 1130, 520, 60]];   // title, legend, page dots
+  [...$('lm-marks').querySelectorAll('.lm-card')].forEach((el, i) => {
+    const c = cards[i], w = el.offsetWidth, h = el.offsetHeight;
+    const cx = lmClamp(c.left ? c.ex - w : c.ex, 20, LM_W - w - 20), cy = lmClamp(c.ey, 150, LM_H - h - 90);
+    el.style.left = cx + 'px'; el.style.top = cy + 'px';
+    line(c.x, c.y, cx + (cx + w / 2 < c.x ? w : 0), lmClamp(c.y, cy + 20, cy + h - 20));
+    LM.taken.push([cx, cy, w, h]);
+  });
   // food boats: Michael's pictures, with a pin at the GPS position. The picture goes at its usual spot
   // when that's clear, otherwise at the first spot around the pin that doesn't cover a card or the other boat.
+  let boats = '';
   (D.boats || []).forEach(b => {
     const [x, y] = lmXY(b.lat, b.lon), c = LM_BOATS[b.key] || {w: 220, dx: 30, dy: -160}, h = c.w * 0.62 + 40;
     const tries = [[c.dx, c.dy], [40, -h - 40], [-c.w - 40, -h - 40], [40, 50], [-c.w - 40, 50], [80, -h / 2], [-c.w - 80, -h / 2]];
@@ -4361,12 +4410,12 @@ function renderLakeMap() {
     LM.taken.push(pos);
     const [bx, by] = pos;
     line(x, y, bx + c.w / 2, by + h / 2);
-    marks += `<div class="lm-bpin${b.on_water ? ' on' : ''}" style="left:${x}px;top:${y}px"></div>
+    boats += `<div class="lm-bpin${b.on_water ? ' on' : ''}" style="left:${x}px;top:${y}px"></div>
       <div class="lm-boat" data-k="${lmEsc(b.key || b.name)}" style="left:${bx}px;top:${by}px;width:${c.w}px">
       ${b.key ? `<img src="/lakemap/${b.key}.webp" alt="">` : ''}<div class="lm-bl">${lmEsc(b.name)}</div></div>`;
   });
+  $('lm-marks').insertAdjacentHTML('beforeend', boats);
   $('lm-lines').innerHTML = lines;
-  $('lm-marks').innerHTML = marks;
   const err = D.error ? 'SML+ not answering, showing the last data' : (!D.marinas && !D.boats ? 'Waiting for SML+ data' : '');
   $('lm-err').textContent = err; $('lm-err').style.display = err ? 'block' : 'none';
   if (LM.popKey) lmPop(LM.popKey, true);
@@ -4382,7 +4431,7 @@ function lmPop(k, keep) {
     <div class="lm-kv"><span>Last seen</span><b>${lmSeen(b.seen)}</b></div>` +
     (b.battery ? `<div class="lm-kv"><span>Tracker battery</span><b>${lmEsc(b.battery)}</b></div>` : '');
   p.style.display = 'block';
-  const bx = el.offsetLeft, by = el.offsetTop, bw = el.offsetWidth, bh = el.offsetHeight, pw = 370, ph = p.offsetHeight + 10;
+  const bx = el.offsetLeft, by = el.offsetTop, bw = el.offsetWidth, bh = el.offsetHeight, pw = p.offsetWidth + 10, ph = p.offsetHeight + 10;
   const tries = [[bx - 20, by + bh + 50], [bx + bw + 20, by], [bx - pw, by], [bx - 20, by - ph - 10], [bx + bw + 20, by + bh - ph]];
   let pos = null;
   for (const [x, y] of tries) {
@@ -4908,6 +4957,12 @@ class Handler(BaseHTTPRequestHandler):
             typ = re.sub(r"[^0-9A-Za-z]", "", g("type"))[:5]
             cat = re.sub(r"[^A-Za-z ]", "", g("cat"))[:20]
             self._send(200, "application/json", json.dumps(get_aircraft_details(hexid, cs, lat, lon, typ, cat)).encode())
+        elif path in ("/lakemap/water.png", "/lakemap/roads.png"):
+            img = lakemap_base(path[9:-4])
+            if img:
+                self._send(200, "image/png", img, cache="max-age=86400")
+            else:
+                self._send(503, "text/plain", b"USGS map not available yet")
         elif path in ("/lakemap/hotdog.webp", "/lakemap/icecream.webp"):
             self._send(200, "image/webp", base64.b64decode(BOAT_ICONS[path[9:-5]]), cache="max-age=86400")
         elif re.fullmatch(r"/stock/[A-Za-z0-9_]+\.(jpg|png)", path) and (STOCK_DIR / path[7:]).exists():
