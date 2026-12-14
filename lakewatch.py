@@ -2731,7 +2731,7 @@ PAGE = r"""<!doctype html>
       <div class="row"><span>Full pond</span><b>795.00</b></div>
       <div class="row"><span id="lc-ylol">This year's low</span><b id="lc-ylo" class="lc-down">--</b></div>
       <div class="row"><span id="lc-yhil">This year's high</span><b id="lc-yhi">--</b></div>
-      <div class="row"><span id="lc-recl">Record low</span><b id="lc-rec">--</b></div>
+      <div class="row"><span id="lc-recl">Record low</span><b id="lc-rec" style="color:#ffd166">--</b></div>
     </div>
   </div>
   <div class="lc-right">
@@ -3013,8 +3013,8 @@ function drawLevel() {
   $('lc-ylo').textContent = ylo ? lcF(ylo[1]) : '--'; $('lc-ylol').textContent = ylab('low', ylo);
   $('lc-yhi').textContent = yhi ? lcF(yhi[1]) : '--'; $('lc-yhil').textContent = ylab('high', yhi);
   const bl = Math.min(rl, now || rl) - 1.5, bh = Math.max(dock + .5, (now || 0) + .5), bp = v => ((v - bl) / (bh - bl) * 100).toFixed(1) + '%';
-  $('lc-bar').innerHTML = `<i style="left:${bp(rl)};background:#ff8a65"></i>` + (ylo ? `<i style="left:${bp(ylo[1])};background:#ffd166"></i>` : '') +
-    `<i style="left:${bp(full)};background:#9db3c7"></i>` + (now != null ? `<i style="left:${bp(now)};background:#4ea3ff;width:.7vh"></i>` : '');
+  $('lc-bar').innerHTML = `<i style="left:${bp(rl)};background:#ffd166"></i>` + (ylo ? `<i style="left:${bp(ylo[1])};background:#ff8a65"></i>` : '') +
+    `<i style="left:${bp(full)};background:#f2f6fa"></i>` + (now != null ? `<i style="left:${bp(now)};background:#4ea3ff;width:.7vh"></i>` : '');
   // range tiles + chart
   const el = $('lc-chart'), span = LC_MS[LC.range], t1 = last ? last[0] : Date.now(), t0 = t1 - span;
   const sel = pts.filter(p => p[0] >= t0);
