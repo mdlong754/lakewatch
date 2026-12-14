@@ -177,6 +177,35 @@ LEVEL_HISTORY_DAYS = 400       # keep a little over a year for the 1Y chart and 
 _history_lock = threading.Lock()
 
 
+# Starter history so the chart screen isn't empty while the Pi collects its own readings.
+# The Pi's own readings take over each range once they cover it.
+SEED_LEVEL_START = 1796673600   # Dec 7, 2026 3 PM ET; hourly levels traced from lakelevels.org's 7-day chart (Dec 14 screenshot)
+SEED_LEVEL_HOURLY = [
+    793.13, 793.16, 793.17, 793.18, 793.23, 793.25, 793.26, 793.28, 793.29, 793.31, 793.34, 793.33, 793.34,
+    793.36, 793.37, 793.39, 793.40, 793.40, 793.41, 793.42, 793.43, 793.43, 793.43, 793.43, 793.44, 793.45,
+    793.45, 793.47, 793.47, 793.47, 793.48, 793.49, 793.50, 793.50, 793.50, 793.52, 793.52, 793.53, 793.54,
+    793.54, 793.55, 793.55, 793.56, 793.57, 793.57, 793.57, 793.57, 793.58, 793.59, 793.59, 793.60, 793.61,
+    793.61, 793.61, 793.61, 793.61, 793.61, 793.61, 793.61, 793.61, 793.61, 793.61, 793.63, 793.66, 793.66,
+    793.65, 793.67, 793.67, 793.67, 793.68, 793.68, 793.68, 793.69, 793.69, 793.69, 793.70, 793.70, 793.70,
+    793.71, 793.71, 793.71, 793.71, 793.72, 793.75, 793.76, 793.76, 793.76, 793.77, 793.77, 793.77, 793.78,
+    793.77, 793.77, 793.77, 793.77, 793.78, 793.78, 793.79, 793.80, 793.83, 793.82, 793.82, 793.82, 793.82,
+    793.80, 793.80, 793.80, 793.80, 793.80, 793.81, 793.81, 793.80, 793.80, 793.81, 793.80, 793.80, 793.80,
+    793.81, 793.82, 793.82, 793.82, 793.82, 793.83, 793.82, 793.83, 793.82, 793.83, 793.83, 793.83, 793.83,
+    793.84, 793.84, 793.84, 793.84, 793.85, 793.85, 793.84, 793.85, 793.84, 793.85, 793.85, 793.86, 793.86,
+    793.86, 793.86, 793.87, 793.86, 793.72, 793.64, 793.60, 793.54, 793.50, 793.52, 793.50, 793.52, 793.53,
+    793.52, 793.52, 793.53, 793.54, 793.54, 793.55, 793.56, 793.56, 793.60, 793.59, 793.61, 793.68, 793.69]
+SEED_LEVEL_POINTS = [[1794688020, 790.43]]   # Nov 14, 2026 3:27 PM ET (lakelevels.org 30-day change)
+SEED_YEAR = {"year": 2026, "low": [1783440000, 788.64]}   # 2026 low, Jul 7 (lakelevels.org)
+
+
+def history_seed():
+    pts = [[SEED_LEVEL_START + i * 3600, v] for i, v in enumerate(SEED_LEVEL_HOURLY)] + SEED_LEVEL_POINTS
+    have = {t for t, v in history_load()}
+    new = [p for p in pts if p[0] not in have]
+    if new:
+        history_add(new)
+
+
 def history_load():
     """Saved lake readings as a sorted list of [unix seconds, level ft]."""
     try:
@@ -1880,6 +1909,10 @@ def update_once():
 
 
 def updater_loop():
+    try:
+        history_seed()
+    except Exception as e:
+        print(f"level history seed failed: {e}", flush=True)
     while True:
         update_once()
         time.sleep(CHECK_EVERY_MIN * 60)
@@ -2125,6 +2158,9 @@ PAGE = r"""<!doctype html>
   .lc-seg button.on { background:#2b5583; color:#fff; }
   #lc-chart { flex:1 1 auto; min-height:0; position:relative; }
   #lc-chart svg { position:absolute; inset:0; width:100%; height:100%; }
+  #lc-chart .lc-gif { position:absolute; inset:0 0 3.4vh 0; width:100%; height:calc(100% - 3.4vh); object-fit:contain;
+                      background:#fff; border-radius:1vh; }
+  #lc-chart .lc-gifnote { position:absolute; left:0; right:0; bottom:0; text-align:center; font-size:1.8vh; color:var(--muted); }
   #lc-chart .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center;
                    font-size:2.4vh; color:var(--muted); padding:0 4vw; }
   .lc-ctx .row { display:flex; justify-content:space-between; align-items:baseline; gap:1vw; padding:1.1vh 0;
@@ -2747,7 +2783,7 @@ function lcAt(ms) {   // reading closest to "ms ago" (null if the history doesn'
   if (!LC.pts.length || LC.pts[0][0] > want + 3 * 3.6e6) return null;
   let best = LC.pts[0];
   for (const p of LC.pts) { if (Math.abs(p[0] - want) < Math.abs(best[0] - want)) best = p; if (p[0] > want) break; }
-  return best;
+  return Math.abs(best[0] - want) <= 2 * 864e5 ? best : null;
 }
 function lcSet(id, html, cls) { const e = $(id); e.innerHTML = html; if (cls !== undefined) e.className = 'v ' + cls; }
 function drawLevel() {
@@ -2783,8 +2819,10 @@ function drawLevel() {
   $('lc-rec').textContent = lcF(rl); $('lc-recl').textContent = `Record low · ${I.record_low_year || ''}`;
   $('lc-barlo').textContent = `${lcF(rl)} record low`;
   let ylo = null, yhi = null;
-  for (const p of ys) { if (!ylo || p[1] < ylo[1]) ylo = p; if (!yhi || p[1] > yhi[1]) yhi = p; }
-  const part = ys.length && new Date(ys[0][0]) > new Date(yr, 0, 8);   // history doesn't reach back to New Year yet
+  const yseed = I.year_seed && I.year_seed.year === yr ? I.year_seed : null;   // known low/high for this year from before the Pi's history
+  const ycand = ys.concat(yseed ? ['low', 'high'].filter(k => yseed[k]).map(k => [yseed[k][0] * 1000, yseed[k][1]]) : []);
+  for (const p of ycand) { if (!ylo || p[1] < ylo[1]) ylo = p; if (!yhi || p[1] > yhi[1]) yhi = p; }
+  const part = !yseed && ys.length && new Date(ys[0][0]) > new Date(yr, 0, 8);   // history doesn't reach back to New Year yet
   const ylab = (w, p) => !p ? `This year's ${w}` : part ? `${w === 'low' ? 'Low' : 'High'} since ${lcDay(ys[0][0])}` : `This year's ${w} · ${lcDay(p[0])}`;
   $('lc-ylo').textContent = ylo ? lcF(ylo[1]) : '--'; $('lc-ylol').textContent = ylab('low', ylo);
   $('lc-yhi').textContent = yhi ? lcF(yhi[1]) : '--'; $('lc-yhil').textContent = ylab('high', yhi);
@@ -2795,9 +2833,19 @@ function drawLevel() {
   const el = $('lc-chart'), span = LC_MS[LC.range], t1 = last ? last[0] : Date.now(), t0 = t1 - span;
   const sel = pts.filter(p => p[0] >= t0);
   [...$('lc-seg').children].forEach(b => b.classList.toggle('on', b.dataset.r === LC.range));
+  let covered = 0;   // how much of the range the saved readings cover (gaps over 6 hours don't count)
+  for (let i = 1; i < sel.length; i++) { const g = sel[i][0] - sel[i - 1][0]; if (g <= 6 * 3.6e6) covered += g; }
+  if (sel.length) covered += Math.min(sel[0][0] - t0, 3.6e6);
+  const full_ = covered >= 0.8 * span;
+  const gifChart = () => {   // not enough of our own readings yet: show smithmountainlakelevel.com's chart for this range
+    const gif = {'1D': 'week', '7D': 'week', '30D': 'month', '1Y': 'year'}[LC.range];
+    const left = Math.max(1, Math.ceil((0.8 * span - covered) / 864e5));
+    el.innerHTML = `<img class="lc-gif" src="/chart/${gif}.gif?v=${version}" alt="">` +
+      `<div class="lc-gifnote">Chart from smithmountainlakelevel.com. The Pi draws its own in about ${left} day${left === 1 ? '' : 's'}.</div>`;
+  };
   if (sel.length < 2) {
     ['lc-lo', 'lc-hi', 'lc-avg', 'lc-chg'].forEach(id => { $(id).textContent = '--'; $(id + 's').textContent = ''; });
-    el.innerHTML = '<div class="msg">Collecting lake readings. The chart fills in as new hourly readings come in.</div>';
+    gifChart();
     return;
   }
   let lo = sel[0], hi = sel[0], sum = 0;
@@ -2805,9 +2853,11 @@ function drawLevel() {
   const avg = sum / sel.length, chg = sel[sel.length - 1][1] - sel[0][1];
   $('lc-lo').textContent = lcF(lo[1]); $('lc-los').textContent = LC.range === '1D' ? fmtTime(new Date(lo[0])) : lcDay(lo[0]);
   $('lc-hi').textContent = lcF(hi[1]); $('lc-his').textContent = LC.range === '1D' ? fmtTime(new Date(hi[0])) : lcDay(hi[0]);
-  $('lc-avg').textContent = lcF(avg); $('lc-avgs').textContent = `${sel.length.toLocaleString()} readings`;
+  $('lc-avg').textContent = full_ ? lcF(avg) : '--';
+  $('lc-avgs').textContent = full_ ? `${sel.length.toLocaleString()} readings` : 'Needs more readings';
   lcSet('lc-chg', lcSign(chg) + '<small>ft</small>', lcCls(chg));
   $('lc-chgs').textContent = (sel[0][0] - t0 > 0.1 * span ? 'since first reading, ' : 'since ') + (LC.range === '1D' ? fmtTime(new Date(sel[0][0])) + ' yesterday' : lcDay(sel[0][0]));
+  if (!full_) { gifChart(); return; }
   // chart (drawn in screen pixels; k scales text with the display height)
   const W = el.clientWidth, H = el.clientHeight, k = window.innerHeight / 1200;
   const padL = 78 * k, padR = 16 * k, padT = 14 * k, padB = 44 * k;
@@ -3805,7 +3855,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, "application/json", body)
         elif path == "/api/level-history":
             body = {"points": history_load(), "full_pond_ft": FULL_POND_FT, "fixed_dock_ft": FIXED_DOCK_FT,
-                    "record_low_ft": RECORD_LOW_FT, "record_low_year": RECORD_LOW_YEAR}
+                    "record_low_ft": RECORD_LOW_FT, "record_low_year": RECORD_LOW_YEAR, "year_seed": SEED_YEAR}
             self._send(200, "application/json", json.dumps(body, separators=(",", ":")).encode())
         elif path == "/api/traffic":
             self._send(200, "application/json", json.dumps(get_traffic()).encode())

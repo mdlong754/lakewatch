@@ -1,10 +1,12 @@
 """Lake charts screen with a made-up year of hourly readings.
-Usage: python3 dev/level_shot.py dev/out/level.png [1D|7D|30D|1Y] [days of history]"""
+Usage: python3 dev/level_shot.py dev/out/level.png [1D|7D|30D|1Y] [days of history | seed]
+"seed" uses only the starter history built into lakewatch.py (what a fresh Pi shows), with stand-in site charts."""
 import os, sys, threading, time, json, random
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.path.insert(0, ROOT)
 import lakewatch as L, fake_weather as F
-out = sys.argv[1]; rng = sys.argv[2] if len(sys.argv) > 2 else "7D"; days = float(sys.argv[3]) if len(sys.argv) > 3 else 366
+out = sys.argv[1]; rng = sys.argv[2] if len(sys.argv) > 2 else "7D"; arg = sys.argv[3] if len(sys.argv) > 3 else "366"
+days = 0 if arg == "seed" else float(arg)
 random.seed(4); now = time.time() // 3600 * 3600; pts = []
 for h in range(int(days * 24), -1, -1):     # summer drought low, autumn refill (shaped like 2026)
     d = h / 24
@@ -13,9 +15,18 @@ for h in range(int(days * 24), -1, -1):     # summer drought low, autumn refill 
     elif d > 120: v = 788.7 + (160 - d) / 40 * 1.2
     else: v = 789.9 + (120 - d) / 120 * 3.75
     pts.append([now - h * 3600, round(v + 0.05 * random.random(), 2)])
-L.history_load = lambda: pts
+if arg == "seed":
+    from PIL import Image, ImageDraw
+    L.LEVEL_HISTORY_FILE = L.DATA_DIR / "dev_level_history.json"; L.LEVEL_HISTORY_FILE.unlink(missing_ok=True); L.history_seed()
+    for r in L.RANGES:   # stand-in for the site's chart pictures
+        im = Image.new("RGB", (640, 400), "white"); d = ImageDraw.Draw(im)
+        d.rectangle([40, 20, 620, 360], outline="black"); d.line([(40, 300), (300, 340), (620, 120)], fill="blue", width=3)
+        d.text((260, 370), f"site chart: {r}", fill="black"); im.save(L.chart_file(r), "GIF")
+    pts = L.history_load()
+else:
+    L.history_load = lambda: pts
 L.http_json = lambda url, params: []
-L._status = {"level_ft": pts[-1][1], "direction": "rising", "rate_ft_per_hr": 0.021, "full_pond_ft": 795.0, "chart_version": "1",
+L._status = {"level_ft": pts[-1][1] if pts else 793.7, "direction": "rising", "rate_ft_per_hr": 0.021, "full_pond_ft": 795.0, "chart_version": "1",
              "reading_time": time.strftime("%Y-%m-%dT%H:00:00", time.localtime(now)), "weather": L.summarize_weather(F.build())}
 L.ALERT_RANGE_NM = 0; L.updater_loop = lambda: None; L.STATUS_FILE = L.DATA_DIR / "none.json"; L.station_load = lambda: None
 L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0; L.PHONE_PORT = 0
