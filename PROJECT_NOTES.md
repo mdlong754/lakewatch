@@ -67,7 +67,7 @@ Navigation: swipe, or tap the hidden edge zones (faint arrows show for a few sec
 | What | Where from |
 |---|---|
 | Lake level and charts | smithmountainlakelevel.com (AEP data, updated hourly; the Pi checks every 10 minutes) |
-| Water temperature | sml.today `data.js` (`tempw`). Their sensor sometimes stops reporting; the screens then show the last reading dimmed with its age, and dashes after a week. |
+| Water temperature | SML+ marina sensors (`app.sml.plus/sml/data/currenttemps.php`, the data behind sml.plus and lakelevels.org): average of the ~3 ft surface sensors that reported in the last 3 hours; trend from `water_temp_data.php?days=1`. Fallback: sml.today `data.js` (`tempw`), whose sensor stopped on Dec 9, 2026. If nothing is fresh, the screens show the last reading dimmed with its age, and dashes after a week. lakelevels.org itself has a broken certificate, so use sml.plus. |
 | Weather | Open-Meteo, until a home weather station is connected (Tempest over UDP port 50222, or Ecowitt on port 8081; both are always listening) |
 | METAR/TAF | aviationweather.gov |
 | Project Flow | USGS Water Data API `continuous` collection, last 3 hours for all six gauges in one request every 15 min (the old waterservices.usgs.gov shuts down in early 2027). AEP's https://www.aep.com/recreation/hydro/ page for SML/Leesville forebay levels and Leesville tail water cfs (the Roanoke River table) plus the daily 5 AM notice. Estimated inflow = storage change of both lakes over ~6 h (SML 20,600 acres, Leesville 3,400) + Leesville outflow; the Pi keeps its own level history in `data/flow_history.json` (40 days) for this and the 30-day change. `USGS_API_KEY` optional. |

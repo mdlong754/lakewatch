@@ -21,6 +21,7 @@ import re
 import subprocess
 import threading
 import time
+from zoneinfo import ZoneInfo
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,7 +51,13 @@ socket.getaddrinfo = _getaddrinfo_v4_first
 
 # ---------------------------------------------------------------- settings ---
 SITE = "http://www.smithmountainlakelevel.com"
-WATER_TEMP_URL = "https://www.sml.today/data.js"   # water temperature (sml.today sensor)
+WATER_TEMP_URL = "https://www.sml.today/data.js"   # water temperature backup (one sml.today sensor)
+# Water temperature, first choice: the marina sensors behind sml.plus / lakelevels.org (SML+).
+# currenttemps.php = latest reading per sensor; water_temp_data.php = hourly history (for the trend).
+SMLPLUS_TEMPS_URL = "https://app.sml.plus/sml/data/currenttemps.php"
+SMLPLUS_HISTORY_URL = "https://app.sml.plus/sml/data/water_temp_data.php?days=1"
+LAKE_TZ = ZoneInfo("America/New_York")
+WATER_TEMP_MAX_AGE_H = 3    # older than this counts as stale (same 3 hours the screens use)
 WEATHER_LAT, WEATHER_LON = 37.2318, -79.8106          # Hardy, VA (weather screen)
 WEATHER_PLACE = "Hardy, VA"
 METAR_STATION = "KROA"                                # airport for the METAR/TAF screen (Roanoke)
@@ -359,7 +366,44 @@ def history_add(points):
         return len(have) - n
 
 
-def get_water_temp():
+def get_water_temp_smlplus():
+    """Average of the SML+ marina surface sensors (about 3 ft deep) that reported in the last
+    3 hours, the same "current average" lakelevels.org shows. Times are lake (Eastern) time."""
+    sensors = json.loads(http(SMLPLUS_TEMPS_URL))
+    now = datetime.now()
+    fresh = []
+    for x in sensors:
+        try:
+            t = (datetime.strptime(x["Oberservation_Time"], "%Y-%m-%d %H:%M:%S")   # their spelling
+                 .replace(tzinfo=LAKE_TZ).astimezone().replace(tzinfo=None))      # -> Pi's local time
+            f = float(x["Temp_Fahrenheit"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (now - t).total_seconds() <= WATER_TEMP_MAX_AGE_H * 3600 and 32 <= f <= 100:
+            fresh.append((x.get("Project"), f, t))
+    if not fresh:
+        raise ValueError("no SML+ surface sensor has reported in the last 3 hours")
+    delta = 0.0
+    try:   # trend: average change per hour over the last 3 hours, for the same sensors
+        hist = json.loads(http(SMLPLUS_HISTORY_URL)).get("readings") or []
+        rates = []
+        for proj, _, _ in fresh:
+            pts = sorted((r["dt"], float(r["f"])) for r in hist if r.get("Project") == proj)
+            if len(pts) >= 4:
+                rates.append((pts[-1][1] - pts[-4][1]) / 3)
+        if rates:
+            delta = round(sum(rates) / len(rates), 1)
+    except Exception as e:
+        print(f"SML+ water temperature trend failed: {e}", flush=True)
+    return {
+        "water_temp_f": round(sum(f for _, f, _ in fresh) / len(fresh), 2),
+        "water_temp_delta": delta,
+        "water_temp_time": max(t for _, _, t in fresh).isoformat(timespec="seconds"),
+        "water_temp_source": f"SML+ ({len(fresh)} sensor{'s' if len(fresh) != 1 else ''})",
+    }
+
+
+def get_water_temp_smltoday():
     """Water temperature from sml.today, e.g. {"water_temp_f": 61.4, "water_temp_delta": -0.2, ...}."""
     js = http(WATER_TEMP_URL).decode("utf-8", errors="replace")
     m = re.search(r"smlData\s*=\s*(\{.*?\})\s*;", js, re.DOTALL)
@@ -373,7 +417,17 @@ def get_water_temp():
         "water_temp_delta": float(tw.get("delta") or 0.0),
         "water_temp_time": datetime.fromtimestamp(tw["epoch"]).isoformat(timespec="seconds")
                            if tw.get("epoch") else None,
+        "water_temp_source": "sml.today",
     }
+
+
+def get_water_temp():
+    """SML+ marina sensors first; sml.today only if SML+ fails. Raises if both fail."""
+    try:
+        return get_water_temp_smlplus()
+    except Exception as e:
+        print(f"SML+ water temperature failed ({e}); trying sml.today", flush=True)
+    return get_water_temp_smltoday()
 
 
 # ------------------------------------------------------------------ weather ---
@@ -2003,9 +2057,9 @@ def update_once():
                 print(f"[{checked}] saving level history failed: {e}", flush=True)
         new = dict(reading, full_pond_ft=FULL_POND_FT, last_checked=checked,
                    last_success=checked, chart_version=version, error=None)
-        for k in ("water_temp_f", "water_temp_delta", "water_temp_time"):
+        for k in ("water_temp_f", "water_temp_delta", "water_temp_time", "water_temp_source"):
             if k in old:
-                new[k] = old[k]   # keep the last temperature if sml.today can't be reached
+                new[k] = old[k]   # keep the last temperature if neither source can be reached
         print(f"[{checked}] {new['level_ft']} ft, {new['direction']} "
               f"{new['rate_ft_per_hr']} ft/hr (effective {new['reading_time']})"
               f"{'  charts updated' if version != old.get('chart_version') else ''}", flush=True)
@@ -2013,7 +2067,11 @@ def update_once():
         print(f"[{checked}] update failed: {e}", flush=True)
         new = dict(old, last_checked=checked, error=str(e), full_pond_ft=FULL_POND_FT)
     try:
-        new.update(get_water_temp())
+        wt = get_water_temp()
+        # never swap a newer reading for an older one (e.g. SML+ down and sml.today's sensor stale)
+        if not (wt.get("water_temp_time") and new.get("water_temp_time")
+                and wt["water_temp_time"] < new["water_temp_time"]):
+            new.update(wt)
     except Exception as e:
         print(f"[{checked}] water temperature failed: {e}", flush=True)
     try:
@@ -4338,7 +4396,7 @@ function renderLake() {
     const dl = s.water_temp_delta || 0;
     const ageH = s.water_temp_time ? (Date.now() - new Date(s.water_temp_time).getTime()) / 3.6e6 : 0;
     const ago = ageH >= 48 ? `${Math.round(ageH / 24)} days ago` : `${Math.round(ageH)} hr ago`;
-    // sml.today's sensor sometimes stops reporting: show the reading's age instead of a trend
+    // the sensors sometimes stop reporting: show the reading's age instead of a trend
     if (ageH > 24 * 7) $('wt').innerHTML = '--';
     $('wt').style.opacity = ageH > 3 ? 0.5 : '';
     $('wtc').innerHTML = ageH > 24 * 7 ? 'No recent reading' : ageH > 3 ? 'Last reading ' + ago :
