@@ -1,6 +1,5 @@
 """Lake map screen test render: python3 dev/lakemap_shot.py dev/out/lakemap.png [hotdog|icecream] [water]
-The USGS map pictures need internet this preview may not have: set WATER=path/to/water.png (and ROADS=...)
-to use saved copies, otherwise the lake is left out. NET=-640 sets the dam's net flow."""
+NET=-640 sets the dam's net flow; WIDEFONT=1 swaps in a wider font, about like the Pi's."""
 import os, sys, threading, time, json
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
@@ -16,8 +15,6 @@ L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0
 L.flow_loop = lambda: None; L._flow = flow_fake.build()
 if os.environ.get("NET"): L._flow["net_cfs"] = int(os.environ["NET"])
 L.lakemap_loop = lambda: None; L._lakemap = lakemap_fake.build(water)
-_saved = {"water": os.environ.get("WATER"), "roads": os.environ.get("ROADS")}
-L.lakemap_base = lambda name: open(_saved[name], "rb").read() if _saved.get(name) and os.path.exists(_saved[name]) else None
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
