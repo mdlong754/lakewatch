@@ -2265,8 +2265,13 @@ def flow_once():
             new["inflow_cfs"], new["inflow_src"] = a["aep_inflow_cfs"], "aep"   # AEP's daily 5 AM figure
             if a.get("lee_out_cfs") is not None:
                 new["net_cfs"] = round(a["aep_inflow_cfs"] - a["lee_out_cfs"])
-        # change over 30 days (or as far back as the history goes)
-        tb, smlb = _hist_at(thin, now - 30 * 86400, "sml")
+        # change over 30 days, from the saved level history (the lake charts' starter history traced
+        # from lakelevels.org until the Pi's own readings reach back 30 days), else this screen's own
+        lv = [p for p in history_load() if abs(p[0] - (now - 30 * 86400)) < 86400]
+        if lv:
+            tb, smlb = min(lv, key=lambda p: abs(p[0] - (now - 30 * 86400)))
+        else:
+            tb, smlb = _hist_at(thin, now - 30 * 86400, "sml")
         new["change_days"] = round((now - tb) / 86400) if tb else 0
         new["change_ft"] = round(a["sml_ft"] - smlb, 2) if tb and new["change_days"] >= 1 else None
     except Exception as e:
