@@ -1,0 +1,8 @@
+# made by lakewatch.py at run time
+data/
+__pycache__/
+*.pyc
+# private settings (PIN, Tempest token) stay on the Pi only
+local_settings.py
+# test renders
+dev/out/

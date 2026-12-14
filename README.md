@@ -165,7 +165,7 @@ Swipe left or right, or tap the left or right edge of the screen. The edges are 
 
 ## Getting to the desktop
 
-On screen 2 (the lake level charts), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
+On screen 3 (the lake level charts), press and hold the small round exit button in the top-right corner for 3 seconds. An orange ring fills, and then the display closes to the Raspberry Pi desktop. To bring the display back, use the Raspberry Pi menu → Shutdown → Reboot.
 
 ## Updating remotely
 
@@ -197,7 +197,7 @@ All settings are at the top of `lakewatch.py`. Edit the file, then run `sudo sys
 ## Troubleshooting
 
 - **Screen shows dashes or "Display offline":** the Pi probably isn't on the internet. Check Wi-Fi.
-- **Water temp shows dashes or "No recent reading":** sml.today couldn't be reached or its sensor hasn't reported for 3 hours. Everything else keeps working.
+- **Water temp is dim blue with "hr ago", or says "Last reading … ago":** sml.today's water sensor hasn't reported for more than 3 hours, so the screen shows its last reading and how old it is. After a week without a reading it shows dashes. Everything else keeps working.
 - **Tempest is set up but the weather screen still says "Open-Meteo estimates":** the hub's readings aren't reaching the Pi. Check that both are on the same Wi-Fi network (not a guest or IoT network). Linking the Tempest account (see above) works around this. `journalctl -u lakewatch -n 20` should show "Listening for a Tempest hub on port 50222".
 - **Weather screen shows dashes:** Open-Meteo couldn't be reached. The screen keeps the last good weather once it has some, and the lake screens aren't affected.
 - **Radar screen says "Radar unavailable" or the map is blank:** the radar and map come straight from the internet when the screen is shown. Check Wi-Fi, then flip away and back.
