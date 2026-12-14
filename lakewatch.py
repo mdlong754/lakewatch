@@ -68,6 +68,8 @@ FULL_POND_FT = 795.00          # Smith Mountain Lake normal full pond (AEP)
 LEESVILLE_FULL_FT = 613.00     # Leesville Lake normal full pond (AEP)
 FLOW_CHECK_MIN = 15            # Project Flow screen: how often to ask USGS and AEP for new numbers
 USGS_API_KEY = ""              # optional, free from api.waterdata.usgs.gov (put it in local_settings.py)
+FIXED_DOCK_FT = 797.00         # chart line: water this high reaches fixed docks
+RECORD_LOW_FT, RECORD_LOW_YEAR = 787.60, 1970   # lowest level on record (shown on the chart screen)
 CHECK_EVERY_MIN = 10           # the site itself updates about once an hour
 AUTO_CYCLE_SEC = 0             # flip to the next screen on its own every N seconds (0 = only when tapped)
 RETURN_TO_DEFAULT_MIN = 10     # go back to the first (weather) screen this many minutes after the last tap (0 = never)
@@ -168,6 +170,36 @@ def save_chart(rng, src):
     tmp = chart_file(rng).with_suffix(".tmp")
     tmp.write_bytes(img)
     tmp.replace(chart_file(rng))
+
+
+LEVEL_HISTORY_FILE = DATA_DIR / "level_history.json"
+LEVEL_HISTORY_DAYS = 400       # keep a little over a year for the 1Y chart and "this year's" low/high
+_history_lock = threading.Lock()
+
+
+def history_load():
+    """Saved lake readings as a sorted list of [unix seconds, level ft]."""
+    try:
+        pts = json.loads(LEVEL_HISTORY_FILE.read_text())
+        return sorted([int(t), float(v)] for t, v in pts)
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def history_add(points):
+    """Merge readings ([unix seconds, ft], ...) into the saved history. Returns how many were new."""
+    with _history_lock:
+        have = {t: v for t, v in history_load()}
+        n = len(have)
+        for t, v in points:
+            if 700 < v < 820:                      # ignore anything that can't be a real SML reading
+                have[int(t)] = round(float(v), 2)
+        cutoff = time.time() - LEVEL_HISTORY_DAYS * 86400
+        pts = sorted([t, v] for t, v in have.items() if t >= cutoff)
+        tmp = LEVEL_HISTORY_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(pts, separators=(",", ":")))
+        tmp.replace(LEVEL_HISTORY_FILE)
+        return len(have) - n
 
 
 def get_water_temp():
@@ -1807,6 +1839,11 @@ def update_once():
                     print(f"[{checked}] {rng} chart failed: {e}", flush=True)
             version = str(int(time.time()))
         reading.pop("chart_src", None)
+        if reading.get("reading_time"):
+            try:
+                history_add([[datetime.fromisoformat(reading["reading_time"]).timestamp(), reading["level_ft"]]])
+            except Exception as e:
+                print(f"[{checked}] saving level history failed: {e}", flush=True)
         new = dict(reading, full_pond_ft=FULL_POND_FT, last_checked=checked,
                    last_success=checked, chart_version=version, error=None)
         for k in ("water_temp_f", "water_temp_delta", "water_temp_time"):
@@ -2058,18 +2095,40 @@ PAGE = r"""<!doctype html>
   .box .val { font-size:5.6vh; font-weight:600; margin-top:.6vh; white-space:nowrap; }
   .box .sub { font-size:2.9vh; color:var(--muted); margin-top:.4vh; white-space:nowrap; }
 
-  /* ---- chart screens ---- */
-  .chartscreen { gap:1.2vh; padding:2vh 3vw 6vh; }
-  .chead { flex:0 0 auto; width:100%; display:flex; align-items:center; justify-content:center; gap:3vw; padding-right:7vh; }
-  .chart img:not(.on) { display:none; }
-  .cseg { display:flex; background:var(--card); border-radius:1.4vh; padding:.5vh; gap:.5vh; }
-  .cseg button { border:0; background:transparent; color:var(--muted); font:inherit; font-size:2.8vh; font-weight:700;
-                 padding:1.1vh 2.4vw; border-radius:1vh; }
-  .cseg button.on { background:#2b5583; color:#fff; }
-  .chartscreen .ctitle { flex:0 0 auto; font-size:3vh; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
-  .chart { flex:1 1 auto; min-height:0; width:100%; display:flex; align-items:center; justify-content:center; }
-  .chart img { height:100%; width:auto; max-width:100%; object-fit:contain; display:block;
-              background:#fff; border-radius:1.2vh; }
+  /* ---- lake charts screen: stat tiles, level chart (1D/7D/30D/1Y), level in context ---- */
+  #s-charts { padding:1.8vh 3.85vw 7.6vh; gap:1.5vh; align-items:stretch; justify-content:flex-start; }
+  .lc-hdr { flex:0 0 auto; display:flex; align-items:baseline; gap:1.5vw; height:6.6vh; padding-top:.6vh; }
+  .lc-hdr h1 { font-size:2.8vh; font-weight:500; letter-spacing:.22em; text-transform:uppercase; color:var(--muted); }
+  .lc-hdr span { font-size:2.2vh; color:var(--muted); }
+  .lc-tiles { flex:0 0 auto; display:flex; gap:.95vw; }
+  .lc-tile { background:var(--card); border-radius:1.3vh; padding:1.3vh 1.15vw; flex:1; min-width:0; overflow:hidden; }
+  .lc-tile .l { font-size:1.75vh; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; }
+  .lc-tile .v { font-size:4.3vh; font-weight:700; margin-top:.3vh; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .lc-tile .v small { font-size:2vh; font-weight:400; color:var(--muted); margin-left:.3vw; }
+  .lc-tile .s { font-size:1.75vh; color:var(--muted); margin-top:.2vh; white-space:nowrap; }
+  .lc-sm .lc-tile { padding:1vh 1.05vw; } .lc-sm .lc-tile .v { font-size:3.3vh; }
+  .lc-up { color:var(--up) !important; } .lc-down { color:var(--down) !important; } .lc-flat { color:var(--flat) !important; }
+  .lc-main { flex:1 1 auto; min-height:0; display:flex; gap:.95vw; }
+  .lc-panel { background:#0f2840; border:.17vh solid #1f4466; border-radius:1.5vh; padding:1.5vh 1.15vw;
+              display:flex; flex-direction:column; min-height:0; min-width:0; }
+  .lc-ph { display:flex; align-items:center; justify-content:space-between; margin-bottom:.6vh; }
+  .lc-ph .t { font-size:1.85vh; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .lc-seg { display:flex; background:var(--card); border-radius:1.2vh; padding:.5vh; gap:.5vh; }
+  .lc-seg button { background:transparent; color:var(--muted); font-size:2.4vh; font-weight:700; min-width:5.4vw; height:5.6vh; border-radius:.85vh; }
+  .lc-seg button.on { background:#2b5583; color:#fff; }
+  #lc-chart { flex:1 1 auto; min-height:0; position:relative; }
+  #lc-chart svg { position:absolute; inset:0; width:100%; height:100%; }
+  #lc-chart .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center;
+                   font-size:2.4vh; color:var(--muted); padding:0 4vw; }
+  .lc-ctx { width:24.5vw; flex:0 0 auto; }
+  .lc-ctx .row { display:flex; justify-content:space-between; align-items:baseline; gap:1vw; padding:1.1vh 0;
+                 border-bottom:.1vh solid #1f4466; font-size:2.1vh; width:auto; }
+  .lc-ctx .row:last-child { border-bottom:0; }
+  .lc-ctx .row b { font-size:2.25vh; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .lc-bar { position:relative; height:1.8vh; border-radius:.9vh; margin:1.2vh 0 .7vh;
+            background:linear-gradient(90deg,#4a2a14,#2a3a4a 40%,#1d3a5a); }
+  .lc-bar i { position:absolute; top:-.6vh; width:.4vh; height:3vh; border-radius:.3vh; transform:translateX(-50%); }
+  .lc-barl { display:flex; justify-content:space-between; font-size:1.6vh; color:var(--muted); }
 
   /* ---- Project Flow screen ---- */
   #s-flow { align-items:stretch; justify-content:flex-start; }
@@ -2423,10 +2482,38 @@ PAGE = r"""<!doctype html>
       <div class="val" id="wt">--</div><div class="sub" id="wtc"></div></div>
   </div>
 </div>
-<div class="screen chartscreen" id="s-charts">
-  <div class="chead"><div class="ctitle" id="ctitle">Past Week</div>
-    <div class="cseg" id="cseg"><button data-c="week" class="on">Week</button><button data-c="month">Month</button><button data-c="year">Year</button></div></div>
-  <div class="chart"><img data-r="week" class="on" alt=""><img data-r="month" alt=""><img data-r="year" alt=""></div>
+<div class="screen" id="s-charts">
+  <div class="lc-hdr"><h1>Smith Mountain Lake</h1><span id="lc-fp">Full pond 795.00 ft</span></div>
+  <div class="lc-tiles">
+    <div class="lc-tile"><div class="l">Current level</div><div class="v" id="lc-now">--</div><div class="s" id="lc-nows"></div></div>
+    <div class="lc-tile"><div class="l">Rate</div><div class="v" id="lc-rate">--</div><div class="s" id="lc-rates"></div></div>
+    <div class="lc-tile"><div class="l">24-hour change</div><div class="v" id="lc-d1">--</div><div class="s" id="lc-d1s"></div></div>
+    <div class="lc-tile"><div class="l">7-day change</div><div class="v" id="lc-d7">--</div><div class="s" id="lc-d7s"></div></div>
+    <div class="lc-tile"><div class="l">30-day change</div><div class="v" id="lc-d30">--</div><div class="s" id="lc-d30s"></div></div>
+  </div>
+  <div class="lc-main">
+    <div class="lc-panel" style="flex:1">
+      <div class="lc-ph"><span class="t">Water level</span>
+        <div class="lc-seg" id="lc-seg"><button data-r="1D">1D</button><button data-r="7D" class="on">7D</button><button data-r="30D">30D</button><button data-r="1Y">1Y</button></div></div>
+      <div id="lc-chart"></div>
+      <div class="lc-tiles lc-sm" style="margin-top:1vh">
+        <div class="lc-tile"><div class="l">Low</div><div class="v lc-down" id="lc-lo">--</div><div class="s" id="lc-los"></div></div>
+        <div class="lc-tile"><div class="l">High</div><div class="v" id="lc-hi">--</div><div class="s" id="lc-his"></div></div>
+        <div class="lc-tile"><div class="l">Average</div><div class="v" id="lc-avg">--</div><div class="s" id="lc-avgs"></div></div>
+        <div class="lc-tile"><div class="l">Change over range</div><div class="v" id="lc-chg">--</div><div class="s" id="lc-chgs"></div></div>
+      </div>
+    </div>
+    <div class="lc-panel lc-ctx">
+      <div class="lc-ph"><span class="t">Level in context</span><span style="color:var(--muted);font-size:1.7vh">ft</span></div>
+      <div class="lc-bar" id="lc-bar"></div>
+      <div class="lc-barl"><span id="lc-barlo"></span><span>795.00 full</span></div>
+      <div class="row"><span>Now</span><b id="lc-cnow" style="color:#4ea3ff">--</b></div>
+      <div class="row"><span>Full pond</span><b>795.00</b></div>
+      <div class="row"><span id="lc-ylol">This year's low</span><b id="lc-ylo" class="lc-down">--</b></div>
+      <div class="row"><span id="lc-yhil">This year's high</span><b id="lc-yhi">--</b></div>
+      <div class="row"><span id="lc-recl">Record low</span><b id="lc-rec">--</b></div>
+    </div>
+  </div>
   <button class="exitbtn" id="exitbtn" aria-label="Exit to desktop (press and hold)">
     <svg viewBox="0 0 48 48"><circle class="ring-bg" cx="24" cy="24" r="21"/><circle class="ring" id="exitring" cx="24" cy="24" r="21"/>
       <g class="glyph"><path d="M21 15h-5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M26 18l6 6-6 6"/><path d="M32 24H20"/></g></svg>
@@ -2613,7 +2700,6 @@ const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
 const FULL_POND = __FULLPOND__, LEE_FULL = __LEEFULL__;
 const SCREENS = ['weather', 'info', 'charts', 'flow', 'radar', 'metar', 'traffic'];
 let idx = 0, version = '', resetTimer = null;
-const chartUrl = window.chartUrl || ((r, v) => `/chart/${r}.gif?v=${v}`);
 const getStatus = window.getStatus || (async () => (await fetch('/api/status', {cache:'no-store'})).json());
 const $ = id => document.getElementById(id);
 
@@ -2625,20 +2711,135 @@ function show(i) {
   $('foot').style.display = SCREENS[idx] === 'info' ? '' : 'none';     // lake reading warnings belong to the level screen
   if (SCREENS[idx] === 'weather') requestAnimationFrame(fitTemp);
   if (SCREENS[idx] === 'flow') requestAnimationFrame(flowWire);
+  if (SCREENS[idx] === 'charts') requestAnimationFrame(drawLevel);
   if (SCREENS[idx] === 'radar') startRadar(); else stopRadar();
   if (SCREENS[idx] === 'traffic') startTraffic(); else stopTraffic();
   if (typeof checkAlerts === 'function' && $('alert-pop')) checkAlerts();
 }
-function loadCharts() {
-  document.querySelectorAll('img[data-r]').forEach(img => img.src = chartUrl(img.dataset.r, version));
+// ---------------------------------------------------------------- lake charts screen
+var LC = {pts: [], range: '7D', info: null, status: null};
+const LC_MS = {'1D': 864e5, '7D': 7 * 864e5, '30D': 30 * 864e5, '1Y': 365 * 864e5};
+const getLevelHistory = window.getLevelHistory || (async () => (await fetch('/api/level-history', {cache:'no-store'})).json());
+async function loadLevelHistory() {
+  try {
+    const h = await getLevelHistory();
+    LC.info = h; LC.pts = (h.points || []).map(p => [p[0] * 1000, p[1]]);
+    drawLevel();
+  } catch (e) { console.log('level history', e); }
 }
-$('cseg').addEventListener('click', e => {   // Week / Month / Year switch on the chart screen
+const lcF = v => v.toFixed(2);
+const lcSign = v => (v > 0.004 ? '+' : v < -0.004 ? '−' : '±') + Math.abs(v).toFixed(2);
+const lcCls = v => v > 0.004 ? 'lc-up' : v < -0.004 ? 'lc-down' : 'lc-flat';
+const lcDay = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+function lcAt(ms) {   // reading closest to "ms ago" (null if the history doesn't reach back that far)
+  const want = LC.pts.length ? LC.pts[LC.pts.length - 1][0] - ms : 0;
+  if (!LC.pts.length || LC.pts[0][0] > want + 3 * 3.6e6) return null;
+  let best = LC.pts[0];
+  for (const p of LC.pts) { if (Math.abs(p[0] - want) < Math.abs(best[0] - want)) best = p; if (p[0] > want) break; }
+  return best;
+}
+function lcSet(id, html, cls) { const e = $(id); e.innerHTML = html; if (cls !== undefined) e.className = 'v ' + cls; }
+function drawLevel() {
+  if (!$('s-charts').classList.contains('show')) return;
+  const I = LC.info || {}, full = I.full_pond_ft || 795, dock = I.fixed_dock_ft || 797, s = LC.status;
+  const pts = LC.pts, last = pts[pts.length - 1];
+  $('lc-fp').textContent = `Full pond ${full.toFixed(2)} ft`;
+  // top tiles
+  const now = s && s.level_ft != null ? s.level_ft : last ? last[1] : null;
+  if (now != null) {
+    lcSet('lc-now', lcF(now) + '<small>ft</small>');
+    const d = now - full;
+    $('lc-nows').textContent = Math.abs(d) < 0.005 ? 'At full pond' : `${Math.abs(d).toFixed(2)} ft ${d < 0 ? 'below' : 'above'} full pond`;
+    $('lc-cnow').textContent = lcF(now);
+  }
+  if (s && s.direction) {
+    const r = s.rate_ft_per_hr || 0, dir = s.direction;
+    lcSet('lc-rate', dir === 'steady' ? 'Steady' : `${dir === 'rising' ? '&#9650;' : '&#9660;'} ${(r * 12).toFixed(2)}<small>in/hr</small>`,
+          dir === 'rising' ? 'lc-up' : dir === 'falling' ? 'lc-down' : 'lc-flat');
+    $('lc-rates').textContent = dir === 'steady' ? 'Holding steady' : `${dir === 'rising' ? '+' : '−'}${r.toFixed(3)} ft/hr · ${dir}`;
+  }
+  [['lc-d1', 864e5, 'yesterday'], ['lc-d7', 7 * 864e5], ['lc-d30', 30 * 864e5]].forEach(([id, ms, word]) => {
+    const p = last && lcAt(ms);
+    if (!p) { lcSet(id, '--', ''); $(id + 's').textContent = 'Building history'; return; }
+    const d = last[1] - p[1];
+    lcSet(id, lcSign(d) + '<small>ft</small>', lcCls(d));
+    $(id + 's').textContent = `${lcF(p[1])} ${word ? word : 'on ' + lcDay(p[0])}`;
+  });
+  // level in context
+  const yr = new Date().getFullYear(), ys = pts.filter(p => new Date(p[0]).getFullYear() === yr);
+  const rl = I.record_low_ft || 787.6;
+  $('lc-rec').textContent = lcF(rl); $('lc-recl').textContent = `Record low · ${I.record_low_year || ''}`;
+  $('lc-barlo').textContent = `${lcF(rl)} record low`;
+  let ylo = null, yhi = null;
+  for (const p of ys) { if (!ylo || p[1] < ylo[1]) ylo = p; if (!yhi || p[1] > yhi[1]) yhi = p; }
+  const part = ys.length && new Date(ys[0][0]) > new Date(yr, 0, 8);   // history doesn't reach back to New Year yet
+  const ylab = (w, p) => !p ? `This year's ${w}` : part ? `${w === 'low' ? 'Low' : 'High'} since ${lcDay(ys[0][0])}` : `This year's ${w} · ${lcDay(p[0])}`;
+  $('lc-ylo').textContent = ylo ? lcF(ylo[1]) : '--'; $('lc-ylol').textContent = ylab('low', ylo);
+  $('lc-yhi').textContent = yhi ? lcF(yhi[1]) : '--'; $('lc-yhil').textContent = ylab('high', yhi);
+  const bl = Math.min(rl, now || rl) - 1.5, bh = Math.max(dock + .5, (now || 0) + .5), bp = v => ((v - bl) / (bh - bl) * 100).toFixed(1) + '%';
+  $('lc-bar').innerHTML = `<i style="left:${bp(rl)};background:#ff8a65"></i>` + (ylo ? `<i style="left:${bp(ylo[1])};background:#ffd166"></i>` : '') +
+    `<i style="left:${bp(full)};background:#9db3c7"></i>` + (now != null ? `<i style="left:${bp(now)};background:#4ea3ff;width:.7vh"></i>` : '');
+  // range tiles + chart
+  const el = $('lc-chart'), span = LC_MS[LC.range], t1 = last ? last[0] : Date.now(), t0 = t1 - span;
+  const sel = pts.filter(p => p[0] >= t0);
+  [...$('lc-seg').children].forEach(b => b.classList.toggle('on', b.dataset.r === LC.range));
+  if (sel.length < 2) {
+    ['lc-lo', 'lc-hi', 'lc-avg', 'lc-chg'].forEach(id => { $(id).textContent = '--'; $(id + 's').textContent = ''; });
+    el.innerHTML = '<div class="msg">Collecting lake readings. The chart fills in as new hourly readings come in.</div>';
+    return;
+  }
+  let lo = sel[0], hi = sel[0], sum = 0;
+  for (const p of sel) { if (p[1] < lo[1]) lo = p; if (p[1] > hi[1]) hi = p; sum += p[1]; }
+  const avg = sum / sel.length, chg = sel[sel.length - 1][1] - sel[0][1];
+  $('lc-lo').textContent = lcF(lo[1]); $('lc-los').textContent = LC.range === '1D' ? fmtTime(new Date(lo[0])) : lcDay(lo[0]);
+  $('lc-hi').textContent = lcF(hi[1]); $('lc-his').textContent = LC.range === '1D' ? fmtTime(new Date(hi[0])) : lcDay(hi[0]);
+  $('lc-avg').textContent = lcF(avg); $('lc-avgs').textContent = `${sel.length.toLocaleString()} readings`;
+  lcSet('lc-chg', lcSign(chg) + '<small>ft</small>', lcCls(chg));
+  $('lc-chgs').textContent = (sel[0][0] - t0 > 0.1 * span ? 'since first reading, ' : 'since ') + lcDay(sel[0][0]);
+  // chart (drawn in screen pixels; k scales text with the display height)
+  const W = el.clientWidth, H = el.clientHeight, k = window.innerHeight / 1200;
+  const padL = 78 * k, padR = 16 * k, padT = 14 * k, padB = 44 * k;
+  const ymin = Math.floor(lo[1] - 0.4), ymax = Math.max(dock + 0.5, Math.ceil(hi[1] + 0.4));
+  const step = ymax - ymin > 8 ? 2 : ymax - ymin > 3 ? 1 : 0.5;
+  const x = t => padL + (t - t0) / span * (W - padL - padR), y = v => padT + (ymax - v) / (ymax - ymin) * (H - padT - padB);
+  const fs = 22 * k;
+  let g = '';
+  for (let v = Math.ceil(ymin / step) * step; v <= ymax + 1e-9; v += step)
+    g += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="#1f4466" stroke-width="${1.5 * k}"/>` +
+         `<text x="${padL - 12 * k}" y="${y(v) + fs * .36}" fill="#9db3c7" font-size="${fs}" text-anchor="end">${step < 1 ? v.toFixed(1) : v}</text>`;
+  const n = {'1D': 6, '7D': 7, '30D': 6, '1Y': 12}[LC.range];
+  for (let i = 1; i <= n; i++) {
+    const t = t0 + i * span / n, d = new Date(t);
+    const lab = LC.range === '1D' ? d.toLocaleTimeString('en-US', {hour: 'numeric'}) :
+                LC.range === '1Y' ? d.toLocaleDateString('en-US', {month: 'short'}) : lcDay(t);
+    g += `<text x="${x(t)}" y="${H - 10 * k}" fill="#9db3c7" font-size="${fs}" text-anchor="${i === n ? 'end' : 'middle'}">${lab}</text>`;
+  }
+  // gaps of more than 6 hours (Pi off, site down) break the line instead of drawing a straight ramp
+  const every = Math.max(1, Math.floor(sel.length / W)), draw = sel.filter((p, i) => i % every === 0 || i === sel.length - 1);  // about one point per pixel
+  const segs = [[]];
+  draw.forEach((p, i) => { if (i && p[0] - draw[i - 1][0] > 6 * 3.6e6 * every) segs.push([]); segs[segs.length - 1].push(p); });
+  let body = '';
+  for (const sg of segs) {
+    const line = sg.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+    body += `<polygon points="${x(sg[0][0]).toFixed(1)},${y(ymin)} ${line} ${x(sg[sg.length - 1][0]).toFixed(1)},${y(ymin)}" fill="url(#lcfill)"/>` +
+            `<polyline points="${line}" fill="none" stroke="#8cc4ff" stroke-width="${2.5 * k}" stroke-linejoin="round"/>`;
+  }
+  const lab = (v, c, text, dash) => v > ymin && v < ymax ?
+    `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-width="${3 * k}" ${dash ? `stroke-dasharray="${10 * k} ${8 * k}"` : ''}/>` +
+    `<rect x="${padL + 10 * k}" y="${y(v) - 16 * k}" width="${(text.length * 13 + 22) * k}" height="${32 * k}" rx="${7 * k}" fill="${c}"/>` +
+    `<text x="${padL + 20 * k}" y="${y(v) + 7.5 * k}" fill="#fff" font-size="${20 * k}" font-weight="700">${text}</text>` : '';
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="lcfill" x1="0" x2="0" y1="0" y2="1">` +
+    `<stop offset="0" stop-color="#3d8bd9" stop-opacity=".75"/><stop offset="1" stop-color="#3d8bd9" stop-opacity=".18"/></linearGradient></defs>` +
+    g + body + lab(dock, '#c23b38', `FIXED DOCK ${dock}`) + lab(full, '#2f7fd8', `FULL POND ${full}`) +
+    lab(avg, '#5f6f3a', 'AVG ' + avg.toFixed(2), true) +
+    `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="${7 * k}" fill="#fff"/></svg>`;
+}
+$('lc-seg').addEventListener('click', e => {   // 1D / 7D / 30D / 1Y
   const b = e.target.closest('button'); if (!b) return;
   e.stopPropagation(); touched();
-  [...$('cseg').children].forEach(x => x.classList.toggle('on', x === b));
-  document.querySelectorAll('#s-charts img[data-r]').forEach(img => img.classList.toggle('on', img.dataset.r === b.dataset.c));
-  $('ctitle').textContent = 'Past ' + b.textContent;
+  LC.range = b.dataset.r; drawLevel();
 });
+window.addEventListener('resize', drawLevel);
 function touched() {   // after a while with no taps, go back to the level screen
   clearTimeout(resetTimer);
   if (RESET_MIN > 0) resetTimer = setTimeout(() => show(0), RESET_MIN * 60000);
@@ -3146,7 +3347,8 @@ async function refresh() {
       if (ageHrs > 3) { st.textContent = 'No new reading for ' + Math.floor(ageHrs) + ' hours'; st.className = 'stale'; }
       else { st.textContent = ''; st.className = ''; }
     }
-    if (s.chart_version !== version) { version = s.chart_version || ''; loadCharts(); }
+    LC.status = s;
+    if (s.chart_version !== version) { version = s.chart_version || ''; loadLevelHistory(); } else drawLevel();
     try { renderWeather(s.weather); } catch (e) { console.log('weather', e); }
     try { renderMetar(s.aviation); } catch (e) { console.log('metar', e); }
     try { renderFlow(s.flow); } catch (e) { console.log('flow', e); }
@@ -3155,7 +3357,6 @@ async function refresh() {
   }
 }
 show(0);
-loadCharts();
 refresh();
 setInterval(refresh, 20 * 1000);   // often enough for a Tempest's live wind
 // ---------------------------------------------------------------- air traffic screen
@@ -3590,6 +3791,10 @@ class Handler(BaseHTTPRequestHandler):
                 st["flow"] = dict(_flow)
             body = json.dumps(st).encode()
             self._send(200, "application/json", body)
+        elif path == "/api/level-history":
+            body = {"points": history_load(), "full_pond_ft": FULL_POND_FT, "fixed_dock_ft": FIXED_DOCK_FT,
+                    "record_low_ft": RECORD_LOW_FT, "record_low_year": RECORD_LOW_YEAR}
+            self._send(200, "application/json", json.dumps(body, separators=(",", ":")).encode())
         elif path == "/api/traffic":
             self._send(200, "application/json", json.dumps(get_traffic()).encode())
         elif path == "/api/aircraft":
