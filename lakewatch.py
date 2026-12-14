@@ -3627,7 +3627,13 @@ function renderLake() {
   if (s.water_temp_f != null) {
     $('wt').innerHTML = s.water_temp_f.toFixed(1) + '&deg;F';
     const dl = s.water_temp_delta || 0;
-    $('wtc').innerHTML = dl === 0 ? 'Steady' : `${dl < 0 ? '&#8595;' : '&#8593;'} ${Math.abs(dl).toFixed(1)}&deg; per hour`;
+    const ageH = s.water_temp_time ? (Date.now() - new Date(s.water_temp_time).getTime()) / 3.6e6 : 0;
+    const ago = ageH >= 48 ? `${Math.round(ageH / 24)} days ago` : `${Math.round(ageH)} hr ago`;
+    // sml.today's sensor sometimes stops reporting: show the reading's age instead of a trend
+    if (ageH > 24 * 7) $('wt').innerHTML = '--';
+    $('wt').style.opacity = ageH > 3 ? 0.5 : '';
+    $('wtc').innerHTML = ageH > 24 * 7 ? 'No recent reading' : ageH > 3 ? 'Last reading ' + ago :
+      dl === 0 ? 'Steady' : `${dl < 0 ? '&#8595;' : '&#8593;'} ${Math.abs(dl).toFixed(1)}&deg; per hour`;
   }
   const src = `/chart/${chartRange}.gif?v=${s.chart_version || ''}`;
   if ($('chart').getAttribute('src') !== src) $('chart').src = src;
