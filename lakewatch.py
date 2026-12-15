@@ -96,6 +96,8 @@ TEMPEST_UDP_PORT = 50222       # Tempest hub's local broadcasts (no account need
 TEMPEST_MULTICAST_GROUP = ""   # leave blank unless a Tempest hub is found to send to a multicast group address
 TEMPEST_TOKEN = ""             # optional: Tempest personal access token, for official rain totals and a cloud backup
 TEMPEST_STATION_ID = ""        # optional: the Tempest station ID number that goes with the token
+FLIGHTAWARE_API_KEY = ""       # optional: FlightAware AeroAPI key (Personal plan) for live flight routes; put it in local_settings.py
+FLIGHTAWARE_MONTHLY_LIMIT = 900   # stop asking FlightAware after this many lookups in a month (first $5 = 1,000 lookups are free)
 DATA_DIR = Path(__file__).resolve().parent / "data"
 PHONE_PORT = 8090             # phone app (iPhone home-screen web app); 0 = off
 PHONE_PIN = ""                # PIN to open the phone app; required before turning on access from outside the house
@@ -1738,10 +1740,87 @@ def route_fit(route, lat, lon, trk):
     return detour
 
 
+FA_API = "https://aeroapi.flightaware.com/aeroapi/flights/{cs}"
+FA_USAGE_FILE = DATA_DIR / "flightaware_usage.json"
+_fa_cache = {}      # callsign -> (time, route or None)
+_fa_lock = threading.Lock()
+
+
+def _fa_take_one():
+    """Count one FlightAware lookup against this month's limit. False once the limit is used up."""
+    month = time.strftime("%Y-%m")
+    with _fa_lock:
+        try:
+            u = json.loads(FA_USAGE_FILE.read_text())
+        except Exception:
+            u = {}
+        if u.get("month") != month:
+            u = {"month": month, "calls": 0}
+        if u["calls"] >= FLIGHTAWARE_MONTHLY_LIMIT:
+            return False
+        u["calls"] += 1
+        try:
+            FA_USAGE_FILE.write_text(json.dumps(u))
+        except OSError:
+            pass
+        return True
+
+
+def _fa_airport(a):
+    if not a:
+        return None
+    icao = a.get("code_icao") or ""
+    ll = _vrs_airport(icao) if icao else None      # FlightAware doesn't send positions; the airport lists have them
+    return {"icao": icao, "iata": a.get("code_iata") or "", "name": a.get("name") or "",
+            "city": a.get("city") or "", "lat": (ll or {}).get("lat"), "lon": (ll or {}).get("lon")}
+
+
+def route_flightaware(cs):
+    """Live route from FlightAware AeroAPI: the flight with this callsign that's in the air right now.
+
+    Only used when FLIGHTAWARE_API_KEY is set. Each callsign is looked up at most once every couple of
+    hours, and there's a monthly cap, so it stays inside the Personal plan's free $5."""
+    if not FLIGHTAWARE_API_KEY or not re.match(r"^[A-Z]{3}\d", cs):    # airline flights only
+        return None
+    hit = _fa_cache.get(cs)
+    if hit and time.time() - hit[0] < (7200 if hit[1] else 1800):
+        return hit[1]
+    if not _fa_take_one():
+        return None
+    req = urllib.request.Request(FA_API.format(cs=urllib.parse.quote(cs)) + "?max_pages=1",
+                                 headers={"User-Agent": USER_AGENT, "x-apikey": FLIGHTAWARE_API_KEY,
+                                          "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            res = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        print(f"FlightAware route for {cs}: HTTP {e.code}", flush=True)
+        if e.code == 404:
+            _fa_cache[cs] = (time.time(), None)
+        return None
+    flights = [f for f in res.get("flights") or [] if not f.get("cancelled")]
+    live = [f for f in flights if f.get("actual_off") and not f.get("actual_on")] or \
+           [f for f in flights if "en route" in (f.get("status") or "").lower()]
+    route = None
+    if live and live[0].get("origin") and live[0].get("destination"):
+        f = live[0]
+        route = {"from": _fa_airport(f["origin"]), "to": _fa_airport(f["destination"]), "via": [],
+                 "airline": "", "live": True}
+    _fa_cache[cs] = (time.time(), route)
+    return route
+
+
 def get_route(callsign, lat, lon, trk=None):
     cs = (callsign or "").strip().upper()
     if not cs:
         return None
+    try:
+        live = route_flightaware(cs)
+    except Exception as e:
+        print(f"FlightAware route for {cs}: {str(e) or type(e).__name__}", flush=True)
+        live = None
+    if live:
+        return live
     hit = _route_cache.get(cs)
     if hit and time.time() - hit[0] < 1800:
         cands = hit[1]

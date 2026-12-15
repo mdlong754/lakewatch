@@ -197,6 +197,7 @@ All settings are at the top of `lakewatch.py`. Edit the file, then run `sudo sys
 - `RADAR_LAT`, `RADAR_LON` and `RADAR_LABEL` set where the red dot goes on the radar map and what it's called. The map stays centered on the dot.
 - `RADAR_ZOOM` sets how much area the radar shows: 7 is a wide regional view, 8 (the default) covers about 300 miles across, and 10 is a close-up. The + / − buttons change it temporarily.
 - `TEMPEST_TOKEN` and `TEMPEST_STATION_ID` link a Tempest account (see above). `TEMPEST_UDP_PORT` (50222) is where the hub's readings arrive; leave it alone.
+- `FLIGHTAWARE_API_KEY` (in local_settings.py) turns on live flight routes on the air traffic screen from FlightAware's AeroAPI Personal plan. Without it, routes come from free crowd-sourced lists that are sometimes out of date. Each flight is looked up at most once every two hours, only when you tap it, and `FLIGHTAWARE_MONTHLY_LIMIT` (900) stops lookups for the rest of the month so it stays inside the free $5 (1,000 lookups). Usage so far is in `data/flightaware_usage.json`.
 - `STATION_PORT` (8081), `STATION_STALE_MIN` (10) and `STATION_ELEVATION_FT` control the Ecowitt connection and station settings for both brands (see above).
 - `CHECK_EVERY_MIN` sets how often it checks the site. The site only updates hourly, so 10 minutes is plenty.
 
