@@ -3625,11 +3625,11 @@ PAGE = r"""<!doctype html>
   /* temperature */
   .bigtemp { font-size:15vh; line-height:1; text-align:center; color:#6bf08f; }
   .tnowrow { display:flex; align-items:center; justify-content:center; gap:1.6vw; }
-  .tnowrow .bigtemp { font-size:12.5vh; } .tnowrow .bigtemp.long { font-size:10vh; }
+  .tnowrow .bigtemp { font-size:16vh; }
   .tlake { text-align:center; border-left:.25vh solid #2f5f8f; padding-left:1.4vw; line-height:1.15; }
-  .tlake .tl1 { font-size:2.2vh; font-weight:700; letter-spacing:.08em; color:#9fc4e8; }
-  .tlake .tl2 { font-size:6vh; color:#5ad1ff; white-space:nowrap; } .tlake .tl2.stale { color:#6f9fc0; }
-  .tlake .tl3 { font-size:2.1vh; color:#9fc4e8; white-space:nowrap; }
+  .tlake .tl1 { font-size:2.6vh; font-weight:700; letter-spacing:.08em; color:#9fc4e8; }
+  .tlake .tl2 { font-size:8vh; color:#5ad1ff; white-space:nowrap; } .tlake .tl2.stale { color:#6f9fc0; }
+  .tlake .tl3 { font-size:2.4vh; color:#9fc4e8; white-space:nowrap; }
   .tbar { display:flex; align-items:center; gap:.6vw; font-size:2.4vh; margin:0 .4vw; }
   .tbar .track { flex:1; height:1.1vh; border-radius:.6vh; position:relative;
                  background:linear-gradient(90deg,#4ea4ff,#7ff0ff 35%,#fff59a 65%,#ff8f5e); }
@@ -3637,8 +3637,9 @@ PAGE = r"""<!doctype html>
                border:.25vh solid #333; transform:translate(-50%,-50%); }
   .trow { display:flex; text-align:center; }
   .trow > div { flex:1; }
-  .trow .wv { font-size:4.2vh; }
+  .trow .wv { font-size:5.2vh; }
   #t-hr { font-size:3.2vh; white-space:nowrap; align-self:center; }
+  .trow.ws { margin-bottom:1vh; }
   .trow { align-items:center; }
   /* wind */
   .wind-wrap { flex:1; position:relative; min-height:0; }
@@ -4372,6 +4373,7 @@ function moonPhase(d) {
 }
 const sgn = x => (x > 0 ? '+' : x < 0 ? '-' : '±') + Math.abs(x).toFixed(1);
 const fx = (x, n = 1) => x == null ? '--' : Number(x).toFixed(n);
+const whole = x => x == null ? '--' : String(Math.round(x) || 0);   // whole degrees, never "-0"
 function polar(cx, cy, r, deg) { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
 function arc(cx, cy, r, a0, a1) {
   const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1);
@@ -4434,18 +4436,18 @@ function renderWeather(W) {
   $('fc-rainday').textContent = `${F.low_high_day === 'Tomorrow' ? 'Tomorrow' : 'Daily'}: ${F.rain_chance_day ?? '--'}%`;
   $('fc-for').textContent = `Forecast for ${F.for_time}`;
 
-  $('t-now').innerHTML = `${fx(T.now)}&deg;`;
+  $('t-now').innerHTML = `${whole(T.now)}&deg;`;
   fitTemp();
   $('t-rlo').innerHTML = `${fx(T.range_low, 0)}&deg;`; $('t-rhi').innerHTML = `${fx(T.range_high, 0)}&deg;`;
   const span = Math.max(1, T.range_high - T.range_low);
   $('t-dot').style.left = (Math.max(0, Math.min(1, (T.now - T.range_low) / span)) * 100) + '%';
-  $('t-lo').innerHTML = `${fx(T.low)}&deg;`; $('t-hi').innerHTML = `${fx(T.high)}&deg;`;
+  $('t-lo').innerHTML = `${whole(T.low)}&deg;`; $('t-hi').innerHTML = `${whole(T.high)}&deg;`;
   $('t-lot').textContent = T.low_time; $('t-hit').textContent = T.high_time;
   $('t-hr').innerHTML = T.per_hour == null ? '' : `${sgn(T.per_hour)}&deg; / hr`;
   $('t-hr').className = 'wv ' + (T.per_hour < 0 ? 'blue' : 'red');
   $('t-24').innerHTML = T.per_24h == null ? '' : `${sgn(T.per_24h)}&deg; / 24hr`;
   $('t-24').className = T.per_24h < 0 ? 'blue' : 'red';
-  $('t-feel').innerHTML = `${fx(T.feels)}&deg;`; $('t-hum').textContent = `${T.humidity}%`; $('t-dew').innerHTML = `${fx(T.dew)}&deg;`;
+  $('t-feel').innerHTML = `${whole(T.feels)}&deg;`; $('t-hum').textContent = `${T.humidity}%`; $('t-dew').innerHTML = `${whole(T.dew)}&deg;`;
 
   drawWind(Wd);
   $('w-avg').textContent = `${fx(Wd.avg)} mph`; $('w-max').textContent = `${fx(Wd.max_gust)} mph`;
@@ -4940,7 +4942,7 @@ async function refresh() {
       // same reading beside the outdoor temperature on the weather screen
       const ageH = s.water_temp_time ? (Date.now() - new Date(s.water_temp_time).getTime()) / 3.6e6 : 0;
       const ago = ageH >= 48 ? `${Math.round(ageH / 24)} days ago` : `${Math.round(ageH)} hr ago`;
-      $('t-lake').innerHTML = ageH > 24 * 7 ? '--' : s.water_temp_f.toFixed(1) + '&deg;';
+      $('t-lake').innerHTML = ageH > 24 * 7 ? '--' : whole(s.water_temp_f) + '&deg;';
       $('t-lake').classList.toggle('stale', old);
       $('t-lakec').innerHTML = old ? (ageH > 24 * 7 ? 'no recent reading' : ago) : dl === 0 ? 'Steady' :
         `${dl < 0 ? '&#9660;' : '&#9650;'} ${Math.abs(dl).toFixed(1)}&deg;/hr`;
