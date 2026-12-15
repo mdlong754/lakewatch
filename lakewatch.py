@@ -3844,17 +3844,17 @@ PAGE = r"""<!doctype html>
   .tafrow .tt { font-size:2.9vh; font-weight:700; } .tafrow .tt em { font-style:normal; font-size:2vh; color:#ffb347; margin-left:.8vw; font-weight:700; }
   .tafrow .td { font-size:2.15vh; color:var(--muted); margin-top:.3vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tnone { color:var(--muted); font-size:2.6vh; padding:2vh 0; }
-  /* ---- exit-to-desktop button (screen 2 only): press and hold 3 seconds ---- */
-  .exitbtn { position:absolute; top:2vh; right:3.5vw; width:6.4vh; height:6.4vh; padding:0; border-radius:50%;
-             background:rgba(18,48,74,.55); opacity:.55; touch-action:none; }
-  .exitbtn svg { width:100%; height:100%; transform:rotate(-90deg); }
-  .exitbtn .ring-bg { fill:none; stroke:#2d4f6e; stroke-width:3; }
-  .exitbtn .ring { fill:none; stroke:#ff8a65; stroke-width:3.5; stroke-linecap:round;
-                   stroke-dasharray:132; stroke-dashoffset:132; }
-  .exitbtn .glyph { fill:none; stroke:#cfe0f0; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round;
-                    transform:rotate(90deg); transform-origin:24px 24px; }
-  .exitbtn.holding { opacity:1; }
-  .exitbtn.holding .ring { transition:stroke-dashoffset 3s linear; stroke-dashoffset:0; }
+  /* ---- exit to desktop: press and hold anywhere for 3 seconds; a ring fills under the finger ---- */
+  #exithold { position:fixed; width:16vh; height:16vh; margin:-8vh 0 0 -8vh; z-index:9999; pointer-events:none;
+              display:none; border-radius:50%; background:rgba(10,25,40,.55); }
+  #exithold.on { display:block; }
+  #exithold svg { width:100%; height:100%; transform:rotate(-90deg); }
+  #exithold .ring-bg { fill:none; stroke:#2d4f6e; stroke-width:4; }
+  #exithold .ring { fill:none; stroke:#ff8a65; stroke-width:4.5; stroke-linecap:round; stroke-dasharray:132; stroke-dashoffset:132; }
+  #exithold .glyph { fill:none; stroke:#cfe0f0; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round;
+                     transform:rotate(90deg); transform-origin:24px 24px; }
+  #exithold .lbl { position:absolute; left:50%; top:100%; transform:translateX(-50%); margin-top:1vh; white-space:nowrap;
+                   font-size:2.2vh; font-weight:700; color:#fff; text-shadow:0 0 .6vh #000; }
 
   /* ---- navigation ---- */
   /* screen-change arrows: invisible tap zones along the edges; faint arrows show for a few seconds after a touch */
@@ -3951,10 +3951,11 @@ PAGE = r"""<!doctype html>
       <div class="lc-tile"><div class="l">Change over range</div><div class="v" id="lc-chg">--</div><div class="s" id="lc-chgs"></div></div>
     </div>
   </div>
-  <button class="exitbtn" id="exitbtn" aria-label="Exit to desktop (press and hold)">
-    <svg viewBox="0 0 48 48"><circle class="ring-bg" cx="24" cy="24" r="21"/><circle class="ring" id="exitring" cx="24" cy="24" r="21"/>
-      <g class="glyph"><path d="M21 15h-5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M26 18l6 6-6 6"/><path d="M32 24H20"/></g></svg>
-  </button></div>
+</div>
+
+<div id="exithold"><svg viewBox="0 0 48 48"><circle class="ring-bg" cx="24" cy="24" r="21"/><circle class="ring" id="exitring" cx="24" cy="24" r="21"/>
+  <g class="glyph"><path d="M21 15h-5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M26 18l6 6-6 6"/><path d="M32 24H20"/></g></svg>
+  <div class="lbl">Keep holding to exit</div></div>
 
 <div class="screen" id="s-flow">
   <div class="fl-head"><div><div class="fl-k">USGS stream gauges &middot; AEP Leesville Dam</div>
@@ -4148,7 +4149,7 @@ PAGE = r"""<!doctype html>
 <script>
 const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
 const FULL_POND = __FULLPOND__, LEE_FULL = __LEEFULL__;
-const ALL_SCREENS = ['weather', 'info', 'charts', 'flow', 'lakemap', 'radar', 'metar', 'traffic'];
+const ALL_SCREENS = ['weather', 'radar', 'info', 'charts', 'flow', 'lakemap', 'metar', 'traffic'];
 const HIDDEN_SCREENS = __HIDDEN__;   // turned off in lakewatch.py settings (code kept, just not shown)
 const SCREENS = ALL_SCREENS.filter(n => !HIDDEN_SCREENS.includes(n));
 let idx = 0, version = '', resetTimer = null;
@@ -4664,17 +4665,32 @@ $('r-in').addEventListener('click', e => { e.stopPropagation(); zoomRadar(1); })
 $('r-out').addEventListener('click', e => { e.stopPropagation(); zoomRadar(-1); });
 
 // ---------------------------------------------------------------- exit to desktop
+// Press and hold anywhere, on any screen, for 3 seconds to close the display and show the Pi desktop.
+// Nothing shows for the first half second, so normal taps never see it. Moving the finger
+// (a swipe) or a second finger cancels it.
 (() => {
-  const b = $('exitbtn');
-  let t = null;
-  const cancel = () => { clearTimeout(t); t = null; b.classList.remove('holding'); };
-  b.addEventListener('pointerdown', e => {
-    e.stopPropagation(); e.preventDefault();
-    b.classList.add('holding');
-    t = setTimeout(() => { b.classList.remove('holding'); fetch('/api/exit-kiosk', {method: 'POST'}); }, 3000);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, e => { e.stopPropagation(); cancel(); }));
-  b.addEventListener('click', e => e.stopPropagation());
+  const HOLD_MS = 3000, SHOW_MS = 500, el = $('exithold'), ring = $('exitring');
+  let t = null, tShow = null, pid = null, sx = 0, sy = 0;
+  const cancel = () => {
+    clearTimeout(t); clearTimeout(tShow); t = tShow = pid = null;
+    el.classList.remove('on'); ring.style.transition = 'none'; ring.style.strokeDashoffset = 132;
+  };
+  document.addEventListener('pointerdown', e => {
+    if (pid !== null) { cancel(); return; }          // second finger: not a hold
+    pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+    el.style.left = sx + 'px'; el.style.top = sy + 'px';
+    tShow = setTimeout(() => {                       // start showing the ring after half a second
+      el.classList.add('on'); ring.getBoundingClientRect();
+      ring.style.transition = `stroke-dashoffset ${(HOLD_MS - SHOW_MS) / 1000}s linear`; ring.style.strokeDashoffset = 0;
+    }, SHOW_MS);
+    t = setTimeout(() => { cancel(); fetch('/api/exit-kiosk', {method: 'POST'}); }, HOLD_MS);
+  }, true);
+  document.addEventListener('pointermove', e => {
+    if (e.pointerId === pid && Math.hypot(e.clientX - sx, e.clientY - sy) > window.innerHeight * 0.04) cancel();
+  }, true);
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => { if (e.pointerId === pid) cancel(); }, true));
+  window.addEventListener('blur', cancel);
+  document.addEventListener('contextmenu', e => e.preventDefault());   // no right-click menu from a long press
 })();
 
 // ---------------------------------------------------------------- METAR / TAF screen
