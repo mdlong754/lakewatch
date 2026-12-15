@@ -1698,6 +1698,19 @@ def vrs_prewarm_loop():
         time.sleep(6 * 3600)
 
 
+def _with_return_legs(legs):
+    """Route lists only record the direction someone saw (DAL2383 = "KATL-KEWR"), but airlines often fly the
+    same number back the other way, so add the reverse of each leg too. route_fit picks whichever matches."""
+    out = list(legs)
+    seen = {((l["from"] or {}).get("icao"), (l["to"] or {}).get("icao")) for l in legs}
+    for l in legs:
+        key = ((l["to"] or {}).get("icao"), (l["from"] or {}).get("icao"))
+        if key not in seen:
+            seen.add(key)
+            out.append(dict(l, **{"from": l["to"], "to": l["from"]}))
+    return out
+
+
 def route_fit(route, lat, lon, trk):
     """How well a route matches where the plane is and where it's heading. Lower is better; None = doesn't fit.
 
@@ -1752,10 +1765,10 @@ def get_route(callsign, lat, lon, trk=None):
                     r, ok = res
                     answered = answered or ok
                     if r:
-                        cands += [r, dict(r, **{"from": r["to"], "to": r["from"]})]   # same number, return leg
+                        cands += _with_return_legs([r])
                 else:
                     answered = True
-                    cands += res or []
+                    cands += _with_return_legs(res or [])
                 if any(route_fit(c, lat, lon, trk) is not None for c in cands):
                     break                      # found one that matches the plane; no need to wait
         except FuturesTimeout:
@@ -1767,8 +1780,9 @@ def get_route(callsign, lat, lon, trk=None):
     scored = [(route_fit(r, lat, lon, trk), i, r) for i, r in enumerate(cands)]
     scored = [x for x in scored if x[0] is not None]
     if not scored:
-        if cands:
+        if cands:   # the databases list this flight number, but not where it's going today
             print(f"route for {cs}: none of {len(cands)} listed legs match the plane's position", flush=True)
+            return {"unmatched": True}
         return None
     return min(scored)[2]
 
@@ -5133,7 +5147,7 @@ function tRenderDetail() {
       <div><div class="dtitle"><b style="color:${p.emergency ? '#ff4d4d' : '#fff'}">${esc(nameOf(p))}</b>${p.reg && p.reg !== p.flight ? `<span class="reg">${esc(p.reg)}</span>` : ''}</div>
         <div class="dsub">${esc([p.airline || (r && r.airline), p.typeName || (d.info && d.info.typeName) || p.type || p.cat].filter(Boolean).join(' · ') || 'Aircraft ' + p.hex.toUpperCase())}</div></div>
       ${r && r.from && r.to ? `<div class="droute">${ap(r.from, 'from')}<div class="arrow">→</div>${ap(r.to, 'to')}</div>`
-        : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : p.squawk === '1200' ? 'VFR flight · no flight plan filed'
+        : `<div class="droute none">${'loading' in d ? 'Looking up the route…' : r && r.unmatched ? "Today's route isn't on file" : p.squawk === '1200' ? 'VFR flight · no flight plan filed'
             : p.kind === 'private' ? 'Private flight · route not public' : 'Route not published'}</div>`}
       <div class="dgrid">
         <div><small>ALTITUDE</small><b style="color:${altColor(p.alt)}">${fmtAlt(p.alt)}</b></div>
@@ -6381,7 +6395,7 @@ function renderSheet() {
     <div class="body"><h2>${esc(nameOf(p))}${p.reg && p.reg !== p.flight ? `<span>${esc(p.reg)}</span>` : ''}</h2>
       <div class="sub">${esc([p.airline || (r && r.airline), p.typeName || info.typeName || p.type || p.cat].filter(Boolean).join(' · '))}</div>
       ${r && r.from && r.to ? `<div class="route">${ap(r.from, '')}<div style="padding:0 10px;color:var(--accent);font-size:24px">→</div>${ap(r.to, 'to')}</div>`
-        : `<div class="route none">${'loading' in d ? 'Looking up the route…' : p.squawk === '1200' ? 'VFR flight · no flight plan filed' : p.kind === 'private' ? 'Private flight · route not public' : 'Route not published'}</div>`}
+        : `<div class="route none">${'loading' in d ? 'Looking up the route…' : r && r.unmatched ? "Today's route isn't on file" : p.squawk === '1200' ? 'VFR flight · no flight plan filed' : p.kind === 'private' ? 'Private flight · route not public' : 'Route not published'}</div>`}
       <div class="stats">
         <div><small>ALTITUDE</small><b style="color:${altColor(p.alt)}">${altLong(p.alt)}</b></div>
         <div><small>VERTICAL</small><b>${vr}</b></div>
