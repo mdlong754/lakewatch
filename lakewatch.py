@@ -4185,6 +4185,9 @@ const lcF = v => v.toFixed(2);
 const lcSign = v => (v > 0.004 ? '+' : v < -0.004 ? '−' : '±') + Math.abs(v).toFixed(2);
 const lcCls = v => v > 0.004 ? 'lc-up' : v < -0.004 ? 'lc-down' : 'lc-flat';
 const lcDay = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+const lcDayY = t => new Date(t).getFullYear() === new Date().getFullYear() ? lcDay(t) :   // add the year when it isn't this year
+  new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+const lcSameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 function lcAt(ms) {   // reading closest to "ms ago" (null if the history doesn't reach back that far)
   const want = LC.pts.length ? LC.pts[LC.pts.length - 1][0] - ms : 0;
   if (!LC.pts.length || LC.pts[0][0] > want + 3 * 3.6e6) return null;
@@ -4240,13 +4243,12 @@ function drawLevel() {
   const el = $('lc-chart'), span = LC_MS[LC.range], t1 = last ? last[0] : Date.now(), t0 = t1 - span;
   const sel = pts.filter(p => p[0] >= t0);
   [...$('lc-seg').children].forEach(b => b.classList.toggle('on', b.dataset.r === LC.range));
-  let covered = 0;   // how much of the range the saved readings cover (gaps over 6 hours don't count)
-  for (let i = 1; i < sel.length; i++) { const g = sel[i][0] - sel[i - 1][0]; if (g <= 6 * 3.6e6) covered += g; }
-  if (sel.length) covered += Math.min(sel[0][0] - t0, 3.6e6);
-  const full_ = covered >= 0.8 * span;
+  // draw our own chart once the saved readings reach back to the start of the range; gaps in between
+  // (Pi switched off, site down) are bridged with a dashed line instead of falling back to the website's picture
+  const slack = Math.max(0.1 * span, 3 * 3.6e6), full_ = sel.length >= 2 && sel[0][0] - t0 <= slack;
   const gifChart = () => {   // not enough of our own readings yet: show smithmountainlakelevel.com's chart for this range
     const gif = {'1D': 'week', '7D': 'week', '30D': 'month', '1Y': 'year'}[LC.range];
-    const left = Math.max(1, Math.ceil((0.8 * span - covered) / 864e5));
+    const left = Math.max(1, Math.ceil(((sel.length ? sel[0][0] - t0 : span) - slack) / 864e5));
     el.innerHTML = `<img class="lc-gif" src="/chart/${gif}.gif?v=${version}" alt="">` +
       `<div class="lc-gifnote">Chart from smithmountainlakelevel.com. The Pi draws its own in about ${left} day${left === 1 ? '' : 's'}.</div>`;
   };
@@ -4261,12 +4263,13 @@ function drawLevel() {
   for (let i = 1; i < sel.length; i++) { const g = Math.min(sel[i][0] - sel[i - 1][0], 6 * 3.6e6); wsum += g * (sel[i][1] + sel[i - 1][1]) / 2; wt += g; }
   const avg = wt ? wsum / wt : sum / sel.length, chg = sel[sel.length - 1][1] - sel[0][1];
   if (I.year_seed && I.year_seed.low && I.year_seed.low[0] * 1000 >= t0 && I.year_seed.low[1] < lo[1]) lo = [I.year_seed.low[0] * 1000, I.year_seed.low[1]];
-  $('lc-lo').textContent = lcF(lo[1]); $('lc-los').textContent = LC.range === '1D' ? fmtTime(new Date(lo[0])) : lcDay(lo[0]);
-  $('lc-hi').textContent = lcF(hi[1]); $('lc-his').textContent = LC.range === '1D' ? fmtTime(new Date(hi[0])) : lcDay(hi[0]);
+  const when = t => LC.range === '1D' ? fmtTime(new Date(t)) + (lcSameDay(t, t1) ? '' : ' yesterday') : lcDayY(t);
+  $('lc-lo').textContent = lcF(lo[1]); $('lc-los').textContent = when(lo[0]);
+  $('lc-hi').textContent = lcF(hi[1]); $('lc-his').textContent = when(hi[0]);
   $('lc-avg').textContent = full_ ? lcF(avg) : '--';
   $('lc-avgs').textContent = full_ ? `${sel.length.toLocaleString()} readings` : 'Needs more readings';
   lcSet('lc-chg', lcSign(chg) + '<small>ft</small>', lcCls(chg));
-  $('lc-chgs').textContent = (sel[0][0] - t0 > 0.1 * span ? 'since first reading, ' : 'since ') + (LC.range === '1D' ? fmtTime(new Date(sel[0][0])) + ' yesterday' : lcDay(sel[0][0]));
+  $('lc-chgs').textContent = (sel[0][0] - t0 > slack ? 'since first reading, ' : 'since ') + when(sel[0][0]);
   if (!full_) { gifChart(); return; }
   // chart (drawn in screen pixels; k scales text with the display height)
   const W = el.clientWidth, H = el.clientHeight, k = window.innerHeight / 1200;
@@ -4286,16 +4289,20 @@ function drawLevel() {
                 LC.range === '1Y' ? d.toLocaleDateString('en-US', {month: 'short'}) : lcDay(t);
     g += `<text x="${x(t)}" y="${H - 10 * k}" fill="#9db3c7" font-size="${fs}" text-anchor="${i === n ? 'end' : 'middle'}">${lab}</text>`;
   }
-  // gaps of more than 6 hours (Pi off, site down) break the line instead of drawing a straight ramp
+  // gaps of more than 6 hours (Pi off, site down) are drawn as a dashed line, so it's clear there were no readings there
   const every = Math.max(1, Math.floor(sel.length / W)), draw = sel.filter((p, i) => i % every === 0 || i === sel.length - 1);  // about one point per pixel
   const segs = [[]];
   draw.forEach((p, i) => { if (i && p[0] - draw[i - 1][0] > 6 * 3.6e6 * every) segs.push([]); segs[segs.length - 1].push(p); });
-  let body = '';
-  for (const sg of segs) {
-    const line = sg.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
-    body += `<polygon points="${x(sg[0][0]).toFixed(1)},${y(ymin)} ${line} ${x(sg[sg.length - 1][0]).toFixed(1)},${y(ymin)}" fill="url(#lcfill)"/>` +
-            `<polyline points="${line}" fill="none" stroke="#8cc4ff" stroke-width="${2.5 * k}" stroke-linejoin="round"/>`;
-  }
+  const xy = p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
+  let body = `<polygon points="${x(draw[0][0]).toFixed(1)},${y(ymin)} ${draw.map(xy).join(' ')} ${x(last[0]).toFixed(1)},${y(ymin)}" fill="url(#lcfill)"/>`;
+  segs.forEach((sg, i) => {
+    if (i) {   // bridge from the end of the previous stretch
+      const a = segs[i - 1][segs[i - 1].length - 1], b = sg[0], wpx = x(b[0]) - x(a[0]);
+      body += `<line x1="${x(a[0])}" y1="${y(a[1])}" x2="${x(b[0])}" y2="${y(b[1])}" stroke="#8cc4ff" stroke-width="${2.5 * k}" stroke-dasharray="${7 * k} ${6 * k}" opacity=".85"/>`;
+      if (wpx > 150 * k) body += `<text x="${(x(a[0]) + x(b[0])) / 2}" y="${Math.min(y(a[1]), y(b[1])) - 14 * k}" fill="#9db3c7" font-size="${18 * k}" text-anchor="middle">no readings</text>`;
+    }
+    if (sg.length > 1) body += `<polyline points="${sg.map(xy).join(' ')}" fill="none" stroke="#8cc4ff" stroke-width="${2.5 * k}" stroke-linejoin="round"/>`;
+  });
   const lab = (v, c, text, dash) => v > ymin && v < ymax ?
     `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-width="${3 * k}" ${dash ? `stroke-dasharray="${10 * k} ${8 * k}"` : ''}/>` +
     `<rect x="${padL + 10 * k}" y="${y(v) - 16 * k}" width="${(text.length * 13 + 22) * k}" height="${32 * k}" rx="${7 * k}" fill="${c}"/>` +
@@ -5939,6 +5946,9 @@ const lcF = v => v.toFixed(2);
 const lcSign = v => (v > 0.004 ? '+' : v < -0.004 ? '−' : '±') + Math.abs(v).toFixed(2);
 const lcCls = v => v > 0.004 ? 'up' : v < -0.004 ? 'down' : 'flat';
 const lcDay = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+const lcDayY = t => new Date(t).getFullYear() === new Date().getFullYear() ? lcDay(t) :   // add the year when it isn't this year
+  new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+const lcSameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 function lcAt(ms) {   // reading closest to "ms ago" (null if the history doesn't reach back that far)
   const want = LC.pts.length ? LC.pts[LC.pts.length - 1][0] - ms : 0;
   if (!LC.pts.length || LC.pts[0][0] > want + 3 * 3.6e6) return null;
@@ -5977,12 +5987,10 @@ function drawChart() {
   // range tiles + chart
   const el = $('pc-chart'), span = LC_MS[LC.range], t1 = last ? last[0] : Date.now(), t0 = t1 - span, sel = pts.filter(p => p[0] >= t0);
   [...$('chartseg').children].forEach(b => b.classList.toggle('on', b.dataset.r === LC.range));
-  let covered = 0;   // how much of the range the saved readings cover (gaps over 6 hours don't count)
-  for (let i = 1; i < sel.length; i++) { const g = sel[i][0] - sel[i - 1][0]; if (g <= 6 * 3.6e6) covered += g; }
-  if (sel.length) covered += Math.min(sel[0][0] - t0, 3.6e6);
-  const enough = covered >= 0.8 * span;
+  // the Pi's own chart once its readings reach back to the start of the range (gaps are bridged with a dashed line)
+  const slack = Math.max(0.1 * span, 3 * 3.6e6), enough = sel.length >= 2 && sel[0][0] - t0 <= slack;
   const gif = () => {   // not enough of the Pi's own readings yet: show smithmountainlakelevel.com's chart
-    const g = {'1D': 'week', '7D': 'week', '30D': 'month', '1Y': 'year'}[LC.range], left = Math.max(1, Math.ceil((0.8 * span - covered) / 864e5));
+    const g = {'1D': 'week', '7D': 'week', '30D': 'month', '1Y': 'year'}[LC.range], left = Math.max(1, Math.ceil(((sel.length ? sel[0][0] - t0 : span) - slack) / 864e5));
     el.style.height = 'auto';
     el.innerHTML = `<img class="chart" src="/chart/${g}.gif?v=${(S && S.chart_version) || ''}" alt="Lake level chart">` +
       `<div class="pc-gifnote">Chart from smithmountainlakelevel.com. The Pi draws its own in about ${left} day${left === 1 ? '' : 's'}.</div>`;
@@ -5994,10 +6002,10 @@ function drawChart() {
   for (let i = 1; i < sel.length; i++) { const g = Math.min(sel[i][0] - sel[i - 1][0], 6 * 3.6e6); wsum += g * (sel[i][1] + sel[i - 1][1]) / 2; wt += g; }
   const avg = wt ? wsum / wt : sel[0][1], chg = sel[sel.length - 1][1] - sel[0][1];
   if (yseed && yseed.low && yseed.low[0] * 1000 >= t0 && yseed.low[1] < lo[1]) lo = [yseed.low[0] * 1000, yseed.low[1]];
-  const when = t => LC.range === '1D' ? tm(new Date(t)) : lcDay(t);
+  const when = t => LC.range === '1D' ? tm(new Date(t)) + (lcSameDay(t, t1) ? '' : ' yesterday') : lcDayY(t);
   tile('pc-lo', lcF(lo[1]), when(lo[0])); tile('pc-hi', lcF(hi[1]), when(hi[0]));
   tile('pc-avg', enough ? lcF(avg) : '--', enough ? `${sel.length.toLocaleString()} readings` : 'Needs more readings');
-  tile('pc-chg', lcSign(chg) + '<small>ft</small>', 'since ' + (LC.range === '1D' ? tm(new Date(sel[0][0])) + ' yesterday' : lcDay(sel[0][0])), lcCls(chg));
+  tile('pc-chg', lcSign(chg) + '<small>ft</small>', (sel[0][0] - t0 > slack ? 'since first reading, ' : 'since ') + when(sel[0][0]), lcCls(chg));
   if (!enough) return gif();
   el.style.height = '';
   const W = el.clientWidth || 330, H = el.clientHeight || 230, padL = 40, padR = 6, padT = 8, padB = 22;
@@ -6015,14 +6023,15 @@ function drawChart() {
     g += `<text x="${x(t)}" y="${H - 5}" fill="#9fb3c8" font-size="11" text-anchor="${i === n ? 'end' : 'middle'}">${lab}</text>`;
   }
   const every = Math.max(1, Math.floor(sel.length / W)), draw = sel.filter((p, i) => i % every === 0 || i === sel.length - 1);
-  const segs = [[]];   // gaps of more than 6 hours (Pi off, site down) break the line
+  const segs = [[]];   // gaps of more than 6 hours (Pi off, site down) are drawn dashed
   draw.forEach((p, i) => { if (i && p[0] - draw[i - 1][0] > 6 * 3.6e6 * every) segs.push([]); segs[segs.length - 1].push(p); });
-  let body = '';
-  for (const sg of segs) {
-    const line = sg.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
-    body += `<polygon points="${x(sg[0][0]).toFixed(1)},${y(ymin)} ${line} ${x(sg[sg.length - 1][0]).toFixed(1)},${y(ymin)}" fill="url(#pcfill)"/>` +
-            `<polyline points="${line}" fill="none" stroke="#8cc4ff" stroke-width="2" stroke-linejoin="round"/>`;
-  }
+  const xy = p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
+  let body = `<polygon points="${x(draw[0][0]).toFixed(1)},${y(ymin)} ${draw.map(xy).join(' ')} ${x(last[0]).toFixed(1)},${y(ymin)}" fill="url(#pcfill)"/>`;
+  segs.forEach((sg, i) => {
+    if (i) { const a = segs[i - 1][segs[i - 1].length - 1], b = sg[0];
+      body += `<line x1="${x(a[0])}" y1="${y(a[1])}" x2="${x(b[0])}" y2="${y(b[1])}" stroke="#8cc4ff" stroke-width="2" stroke-dasharray="5 4" opacity=".85"/>`; }
+    if (sg.length > 1) body += `<polyline points="${sg.map(xy).join(' ')}" fill="none" stroke="#8cc4ff" stroke-width="2" stroke-linejoin="round"/>`;
+  });
   const lab = (v, c, text, dash) => v > ymin && v < ymax ?
     `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-width="2" ${dash ? 'stroke-dasharray="6 5"' : ''}/>` +
     `<rect x="${padL + 6}" y="${y(v) - 9}" width="${text.length * 6.6 + 12}" height="18" rx="5" fill="${c}"/>` +
