@@ -3562,9 +3562,8 @@ PAGE = r"""<!doctype html>
   #lm-pop .st { font-size:18px; color:#ff8a65; margin:2px 0 10px; } #lm-pop.on .st { color:#5cd18a; }
   .lm-kv { display:flex; justify-content:space-between; gap:14px; font-size:18px; color:var(--muted); padding:4px 0; white-space:nowrap; }
   .lm-kv b { color:var(--text); font-size:20px; font-variant-numeric:tabular-nums; }
-  #lm-title { position:absolute; left:40px; top:30px; background:rgba(22,52,80,.95); border-radius:18px; padding:18px 28px; }
+  #lm-title { position:absolute; right:40px; top:30px; background:rgba(22,52,80,.95); border-radius:18px; padding:18px 28px; }
   #lm-title h1 { font-size:40px; letter-spacing:.14em; text-transform:uppercase; font-weight:700; white-space:nowrap; }
-  #lm-title div { font-size:21px; color:var(--muted); margin-top:4px; }
   .lm-home { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:#e23b3b; border:3px solid #fff; }
   .lm-homel { position:absolute; font-weight:800; font-size:22px; color:#fff; text-shadow:0 0 4px #000,0 0 8px #000; }
   #lm-legend { position:absolute; left:40px; bottom:40px; background:rgba(22,52,80,.95); border-radius:14px; padding:12px 18px; font-size:18px; color:var(--muted); display:flex; gap:22px; align-items:center; }
@@ -4130,7 +4129,7 @@ PAGE = r"""<!doctype html>
     <img class="lm-layer" id="lm-water" alt=""><img class="lm-layer" id="lm-roads" alt="">
     <svg id="lm-lines"></svg>
     <div id="lm-marks"></div>
-    <div id="lm-title"><h1>Smith Mountain Lake</h1><div>Marine gas &middot; Dam flow &middot; Food boats</div></div>
+    <div id="lm-title"><h1>Smith Mountain Lake</h1></div>
     <div id="lm-legend"><span><span class="lm-ic" id="lm-lg-gas"></span>Marine gas</span><span><span class="lm-ic" id="lm-lg-dam" style="background:#ff6b5b;color:#fff"></span>Net flow at the dam</span><span>Tap a boat for its position</span></div>
     <div id="lm-pop"></div>
     <div id="lm-err"></div>
