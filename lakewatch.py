@@ -1393,7 +1393,9 @@ AIRCRAFT_TYPES = {
     "B429": "Bell 429 helicopter", "R22": "Robinson R22 helicopter", "R44": "Robinson R44 helicopter",
     "R66": "Robinson R66 helicopter", "S76": "Sikorsky S-76 helicopter", "H60": "Black Hawk helicopter", "H47": "Boeing CH-47 Chinook helicopter", "H46": "Boeing Vertol CH-46 / 107 helicopter", "B234": "Boeing 234 Chinook helicopter",
     "A139": "Leonardo AW139 helicopter", "C130": "Lockheed C-130 Hercules", "C30J": "Lockheed C-130J Hercules",
-    "C17": "Boeing C-17 Globemaster III", "C5M": "Lockheed C-5 Galaxy", "K35R": "Boeing KC-135",
+    "C17": "Boeing C-17 Globemaster III", "C5M": "Lockheed C-5 Galaxy", "C5": "Lockheed C-5 Galaxy",
+    "H64": "Boeing AH-64 Apache helicopter", "V22": "Bell Boeing V-22 Osprey", "A10": "Fairchild A-10 Thunderbolt II",
+    "F15": "F-15 Eagle", "F18": "F/A-18 Hornet", "F22": "F-22 Raptor", "K35R": "Boeing KC-135",
     "KC46": "Boeing KC-46", "F16": "F-16 Fighting Falcon", "F18S": "F/A-18 Super Hornet", "F35": "F-35 Lightning II",
     "T38": "Northrop T-38 Talon", "T6": "Beechcraft T-6 Texan II", "B52": "Boeing B-52",
     "A306": "Airbus A300", "C177": "Cessna 177 Cardinal", "C180": "Cessna 180 Skywagon", "C185": "Cessna 185 Skywagon",
@@ -3446,6 +3448,59 @@ BOAT_ICONS = {
 }
 
 
+MIL_JS = r"""// ---- custom icons for well-known military aircraft (shared by the display and the phone app)
+// Each shape is drawn nose up and fits a -20..20 box.  [key, type codes, name pattern]
+const MIL_MATCH = [
+  ['blackhawk', /^(H60|UH60|HH60|MH60|SH60|S70|S70I)$/i, /black ?hawk|sea ?hawk|pave ?hawk|jayhawk|\b[uhms]h-?60|\bs-?70\b/i],
+  ['apache',    /^(H64|AH64)$/i, /apache|\bah-?64/i],
+  ['osprey',    /^(V22|CV22|MV22)$/i, /osprey|\b[cmh]?v-22/i],
+  ['c130',      /^(C130|C30J|L382|K130)$/i, /hercules|\b[a-z]{0,2}c-130/i],
+  ['c5',        /^(C5|C5A|C5B|C5M)$/i, /\bc-5\b|c-5 ?galaxy|lockheed[^,]*galaxy/i],
+  ['c17',       /^C17$/i, /globemaster|\bc-17\b/i],
+  ['a10',       /^A10$/i, /\ba-10\b|thunderbolt ii|warthog/i],
+  ['fighter',   /^(F4|F5|F14|F15|F15E|F16|F18|F18H|F18S|F22|F35|F117|EUFI|RFAL|T38)$/i,
+                /\bf(\/a)?-(4|5|14|15|16|18|22|35|117)\b|fighting falcon|hornet|raptor|lightning ii|strike eagle|typhoon|rafale|\bt-38\b/i],
+];
+const milKind = a => { for (const [k, t, n] of MIL_MATCH) if (t.test(a.type || '') || n.test(a.typeName || '')) return k; return null; };
+// right half of an outline (x >= 0, from the nose down the side to the tail); mirrored to make the whole shape
+const symPath = pts => 'M' + pts.concat(pts.slice().reverse().filter(p => p[0] !== 0).map(([x, y]) => [-x, y]))
+  .map(p => p.join(',')).join(' L') + ' Z';
+const milBox = (x1, y1, x2, y2) => `M${x1},${y1} L${x2},${y1} L${x2},${y2} L${x1},${y2} Z`;
+const MIL_SHAPES = {   // size: how big it draws next to other aircraft; body: outlines; pods: drawn on top (mirrored); rotors
+  blackhawk: {size: 1.1, body: [symPath([[0,-13],[2.2,-12.6],[3.6,-10.5],[4.2,-6],[4.2,3],[3.4,5.6],[1.3,7],[1.1,13.8],[5.8,13.4],[5.8,16.2],[1,16.2],[.8,17.5],[0,17.5]])],
+              extra: [milBox(1.3, 12, 2.5, 18.5)], rotors: [[0, -2, 4, 19, 1]]},
+  apache:    {size: 1.1, body: [symPath([[0,-15],[1.6,-14.4],[2.3,-11],[2.4,-5],[3.4,-3.5],[3.6,-1.2],[7.5,-1.2],[7.5,-4],[10,-4],[10,3],[7.5,3],[7.5,1.2],[3.6,1.2],[3.4,4],[2.2,6.5],[1,7.6],[.9,15],[4.8,15],[4.8,17.4],[0,17.4]])],
+              extra: [milBox(-2.4, 13.5, -1.2, 19)], rotors: [[0, -3, 4, 17.5, 1]]},
+  osprey:    {size: 1.15, body: [symPath([[0,-17],[1.6,-16.6],[2.7,-14],[3,-10],[3,-3],[11,-3],[11,-6.5],[14,-6.5],[14,4],[11,4],[11,1.5],[3,1.5],[3,10],[2,11],[5.5,11],[5.5,9.5],[7,9.5],[7,15],[5.5,15],[5.5,13.5],[1.6,13.5],[1.2,14.5],[0,14.5]])],
+              rotors: [[12.5, -7, 3, 9, 1], [-12.5, -7, 3, 9, -1]]},
+  c130:      {size: 1.2, body: [symPath([[0,-17],[1.8,-16.5],[2.6,-14],[2.8,-11],[2.8,-3.6],[19,-2.6],[19,-.2],[2.8,1.2],[2.8,9],[2,11],[8,12.4],[8,14.4],[1.4,14.4],[1.2,16],[0,16]])],
+              pods: [milBox(5.6, -7.2, 7.6, 0), milBox(10.8, -6.8, 12.8, 0), milBox(4.1, -8.3, 9.1, -7.3), milBox(9.3, -7.9, 14.3, -6.9)]},
+  c17:       {size: 1.3, body: [symPath([[0,-18],[2,-17.4],[3,-15],[3.3,-11],[3.3,-5],[19,1.8],[19,3.8],[3.3,2.6],[3.3,9],[2.2,13],[8.5,16.4],[8.5,18],[1.2,17.4],[0,18]])],
+              pods: [milBox(7, -5.5, 9, 0), milBox(12.5, -3, 14.5, 2.5)]},
+  c5:        {size: 1.42, body: [symPath([[0,-19.5],[1.8,-19.1],[3,-17],[3.4,-12],[3.4,-6],[19,3],[19,5],[3.4,2],[3.4,10],[2.4,14],[9,17.6],[9,19.2],[1.4,18.6],[0,19]])],
+              pods: [milBox(7, -6.2, 9, -.6), milBox(12.5, -3.2, 14.5, 2.4)]},
+  a10:       {size: 1.0, body: [symPath([[0,-16],[1.4,-15],[1.8,-11],[2,-4],[16.5,-3.2],[17,-2.4],[17,.8],[2,1.6],[1.6,13],[6.5,13],[6.5,11.5],[8,11.5],[8,17],[6.5,17],[6.5,15.5],[1.2,15.5],[0,16.5]])],
+              pods: ['M2,3.4 Q3.7,2.4 5.4,3.4 L5.4,9 L2,9 Z']},
+  fighter:   {size: .95, body: [symPath([[0,-19],[1.2,-14],[2,-8],[2.4,-4],[3,-2],[12.5,5],[12.5,7.5],[3.4,7.5],[3.6,10],[8,14.5],[8,16.5],[2.2,16],[1.6,18],[0,18]])],
+              pods: ['M3.6,8.5 L5,8.5 L5.6,13.5 L4.2,13.5 Z']},
+};
+// a spinning rotor: [x, y, blades, length, direction]
+const milRotor = ([x, y, n, len, dir], spin, fill, stroke, sw) =>
+  `<g transform="translate(${x},${y})"><g${spin ? ` class="rotor${dir < 0 ? ' rev' : ''}"` : ` transform="rotate(${180 / n})"`}>` +
+  Array.from({length: n}, (_, i) => `<path d="M-1.3,0 L1.3,0 L1,-${len} L-1,-${len} Z" transform="rotate(${i * 360 / n})" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`).join('') +
+  `<circle r="1.9" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/></g></g>`;
+// fit: same size for every type with thin outlines (for the alert pop-up, where the icon fills its circle)
+const milSvg = (k, col, spin, stroke, bladeFill, fit) => {
+  const s = MIL_SHAPES[k], w = fit ? .6 : 1.2 / s.size, sw = `stroke="${stroke}" stroke-width="${w.toFixed(2)}" stroke-linejoin="round"`;
+  return `<g transform="scale(${fit ? 1.12 : s.size})">` +
+    s.body.map(d => `<path d="${d}" fill="${col}" ${sw}/>`).join('') +
+    (s.pods || []).map(d => `<path d="${d}" fill="${col}" ${sw}/><path d="${d}" fill="${col}" ${sw} transform="scale(-1,1)"/>`).join('') +
+    (s.extra || []).map(d => `<path d="${d}" fill="${col}" ${sw}/>`).join('') +
+    (s.rotors || []).map(r => milRotor(r, spin, bladeFill, stroke, fit ? .6 : 1)).join('') + '</g>';
+};
+"""
+
+
 PAGE = r"""<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -5109,6 +5164,7 @@ const chinookRotor = (y, cls, fill, stroke) => `<g transform="translate(0,${y})"
 const chinookSvg = (col, spin, stroke, bladeFill) =>
   `<path d="${CHINOOK_BODY}" fill="${col}"${stroke ? ` stroke="${stroke}" stroke-width="1"` : ''}/>` +
   chinookRotor(-11.5, spin ? 'rotor' : '', bladeFill, stroke) + chinookRotor(12, spin ? 'rotor rev' : '', bladeFill, stroke);
+__MILICONS__
 // helicopter seen from above, nose up: body, tail boom, tail rotor, and a spinning two-blade main rotor
 const HELI_BODY = 'M0,-10 C4.2,-10 4.8,-4 4.3,1 C3.9,4.2 2.2,6 0,6 C-2.2,6 -3.9,4.2 -4.3,1 C-4.8,-4 -4.2,-10 0,-10 Z ' +
                   'M-1.2,5 L1.2,5 L1.2,15 L-1.2,15 Z M-4.5,14.2 L4.5,14.2 L4.5,16.8 L-4.5,16.8 Z';
@@ -5170,7 +5226,8 @@ function tDraw() {
     svg += `<g class="ac${a.emergency ? ' emerg' : ''}" data-hex="${a.hex}" opacity="${tMatch(a) || sel || a.emergency ? 1 : .3}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">` +
       `<circle r="${4 * H}" fill="transparent"/>` +
       (sel ? `<circle class="sel-ring" r="${3.2 * H}"/>` : '') +
-      (isChinook(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.25 * 1.15})">${chinookSvg(col, a.alt !== 'ground', '#000', '#f2f6fa')}</g>`
+      (milKind(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.25})">${milSvg(milKind(a), col, a.alt !== 'ground', '#000', '#f2f6fa')}</g>`
+      : isChinook(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.25 * 1.15})">${chinookSvg(col, a.alt !== 'ground', '#000', '#f2f6fa')}</g>`
       : heli ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.25})"><path d="${HELI_BODY}" fill="${col}" stroke="#000" stroke-width="1" transform="scale(1.5)"/>${a.alt === 'ground' ? HELI_ROTOR.replace(' class="rotor"', ' transform="rotate(45)"') : HELI_ROTOR}</g>`
             : acPlane(a, col, sc * 1.25, 1.6));
     if (labelled.has(a.hex)) {
@@ -5339,7 +5396,8 @@ function checkAlerts() {
   if (SCREENS[idx] === 'traffic' || !list.length) { box.classList.remove('show'); box.dataset.hex = ''; return; }
   const a = list[0], heli = isHeli(a), mil = a.kind === 'military';
   box.dataset.hex = a.hex;
-  $('ap-icon').innerHTML = isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg('#fff', true, '#c8102e', '#fff')}</g></svg>`
+  $('ap-icon').innerHTML = milKind(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})">${milSvg(milKind(a), '#fff', true, '#c8102e', '#fff', true)}</g></svg>`
+    : isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg('#fff', true, '#c8102e', '#fff')}</g></svg>`
     : heli
     ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})"><path d="${HELI_BODY}" fill="#fff" transform="scale(1.5)"/>` +
       `<g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#fff"/></g></g></g></svg>`
@@ -6369,6 +6427,7 @@ const chinookRotor = (y, cls, fill, stroke) => `<g transform="translate(0,${y})"
 const chinookSvg = (col, spin, stroke, bladeFill) =>
   `<path d="${CHINOOK_BODY}" fill="${col}"${stroke ? ` stroke="${stroke}" stroke-width="1"` : ''}/>` +
   chinookRotor(-11.5, spin ? 'rotor' : '', bladeFill, stroke) + chinookRotor(12, spin ? 'rotor rev' : '', bladeFill, stroke);
+__MILICONS__
 const HELI_BODY = 'M0,-10 C4.2,-10 4.8,-4 4.3,1 C3.9,4.2 2.2,6 0,6 C-2.2,6 -3.9,4.2 -4.3,1 C-4.8,-4 -4.2,-10 0,-10 Z M-1.2,5 L1.2,5 L1.2,15 L-1.2,15 Z M-4.5,14.2 L4.5,14.2 L4.5,16.8 L-4.5,16.8 Z';
 const ROTOR = '<g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#f2f6fa" fill-opacity=".9" stroke="#000" stroke-width="1.2"/></g></g>';
 const STOPS = [[0, [255, 122, 26]], [2000, [255, 212, 0]], [5000, [95, 224, 95]], [12000, [38, 215, 232]], [25000, [59, 123, 255]], [40000, [212, 92, 255]]];
@@ -6433,7 +6492,8 @@ function tDraw() {
     const col = a.emergency ? '#ff2a2a' : altColor(a.alt), sel = a.hex === tSel, sc = sel ? .95 : .75, op = FN[tFilter](a) || sel ? 1 : .3;
     svg += `<g class="ac" data-hex="${a.hex}" opacity="${op}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><circle r="20" fill="transparent"/>` +
       (sel ? `<circle r="22" fill="none" stroke="#fff" stroke-width="2"/>` : '') +
-      (isChinook(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.15})">${chinookSvg(col, a.alt !== 'ground', '#000', '#f2f6fa')}</g>`
+      (milKind(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc})">${milSvg(milKind(a), col, a.alt !== 'ground', '#000', '#f2f6fa')}</g>`
+      : isChinook(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc * 1.15})">${chinookSvg(col, a.alt !== 'ground', '#000', '#f2f6fa')}</g>`
       : isHeli(a) ? `<g transform="rotate(${a.trk || 0}) scale(${sc})"><path d="${HELI_BODY}" fill="${col}" stroke="#000" stroke-width="1" transform="scale(1.5)"/>${ROTOR}</g>`
                  : acPlane(a, col, sc, 1.4));
     if (near.includes(a.hex) || sel) svg += `<text x="15" y="-2" fill="#fff" font-size="12" font-weight="700">${esc(nameOf(a))}</text><text x="15" y="12" fill="${col}" font-size="11" font-weight="600">${altShort(a.alt)}</text>`;
@@ -6523,7 +6583,8 @@ function checkAlerts() {
   let rel = '';
   if (a.trk != null) { const off = Math.abs(((a.trk - (a.brg + 180) % 360) % 360 + 540) % 360 - 180); rel = off < 45 ? ` · toward ${CFG.label}` : off > 135 ? ' · moving away' : ' · passing by'; }
   box.dataset.hex = a.hex;
-  box.innerHTML = (isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg('#fff', true, '#c8102e', '#fff')}</g></svg>`
+  box.innerHTML = (milKind(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})">${milSvg(milKind(a), '#fff', true, '#c8102e', '#fff', true)}</g></svg>`
+    : isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg('#fff', true, '#c8102e', '#fff')}</g></svg>`
     : heli ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})"><path d="${HELI_BODY}" fill="#fff" transform="scale(1.5)"/><g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#fff"/></g></g></g></svg>`
       : `<svg viewBox="-24 -24 48 48"><circle r="21" fill="none" stroke="#fff" stroke-width="3"/><path d="M0,-17 L4,-5.5 L16.2,-5.3 L6.5,2 L10,13.8 L0,6.8 L-10,13.8 L-6.5,2 L-16.2,-5.3 L-4,-5.5 Z" fill="#fff"/></svg>`) +
     `<div class="t"><div>${mil && heli ? 'MILITARY HELICOPTER' : heli ? 'HELICOPTER' : 'MILITARY AIRCRAFT'} NEARBY${list.length > 1 ? ` · +${list.length - 1}` : ''}</div>` +
@@ -6600,6 +6661,8 @@ if (linkHex) {
 </body></html>
 """
 
+PAGE = PAGE.replace("__MILICONS__", MIL_JS)
+PHONE_PAGE = PHONE_PAGE.replace("__MILICONS__", MIL_JS)
 SKY_JS = PAGE[PAGE.index("const ICONS = {"):PAGE.index("function moonPhase")]
 PHONE_VERSION = hashlib.sha1((PHONE_PAGE + SKY_JS + repr((ALERT_RANGE_NM, ALERT_HELICOPTERS, ALERT_MILITARY,
     TRAFFIC_LAT, TRAFFIC_LON, RADAR_ZOOM, RADAR_LABEL, LEESVILLE_FULL_FT, DAM_LAT, DAM_LON))).encode()).hexdigest()[:10]   # settings changes reload phones too
