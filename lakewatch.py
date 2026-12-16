@@ -4864,6 +4864,14 @@ var LM = {data: {}, flow: {}, built: false, popKey: null, popT: null};
 const LM_W = 1920, LM_H = 1200, LM_LAT = 37.118, LM_LON = -79.672;
 const LM_RES = 156543.03392 / 2 ** 13 / 0.6;           // meters per stage pixel: the whole lake, top to bottom
 const LM_DAM = [__DAMLAT__, __DAMLON__], LM_HOME = [__RLAT__, __RLON__];
+function lmUpd(u) {   // "10/22/2026 4:43 PM" -> "Prices updated Oct 22" (year added if it isn't this year)
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(u || '');
+  if (!m) return u ? 'Prices updated ' + u.split(' ')[0] : '';
+  const d = new Date(+m[3], m[1] - 1, +m[2]), now = new Date();
+  const opt = {month: 'short', day: 'numeric'};
+  if (d.getFullYear() !== now.getFullYear()) opt.year = 'numeric';
+  return 'Prices updated ' + d.toLocaleDateString('en-US', opt);
+}
 const LM_GAS = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 3h9a1 1 0 0 1 1 1v8h1.5A2.5 2.5 0 0 1 18 14.5V18a1 1 0 0 0 2 0V9.4l-2.7-2.7 1.4-1.4 3 3c.2.2.3.4.3.7V18a3 3 0 0 1-6 0v-3.5a.5.5 0 0 0-.5-.5H14v6h1v2H2v-2h1V4a1 1 0 0 1 1-1zm1 2v5h7V5H5z"/></svg>';
 const LM_DAMICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 4h4l3 16H3V4zm6 0h12v3H9.6L9 4zm1.2 5H21v3H10.8l-.6-3zm1 5H21v3h-9.2l-.6-3z"/><path fill="currentColor" opacity=".6" d="M14 20c1.3 0 1.3-1 2.6-1s1.3 1 2.6 1 1.3-1 2.6-1v2c-1.3 0-1.3 1-2.6 1s-1.3-1-2.6-1-1.3 1-2.6 1-1.3-1-2.6-1v-2c1.3 0 1.3 1 2.6 1z"/></svg>';
 // where each card or boat picture sits, as an offset from its pin (stage pixels)
@@ -4911,11 +4919,11 @@ function renderLakeMap() {
     const [x, y] = lmXY(m.lat, m.lon), off = LM_CARDS[m.name] || [40, -100 - i * 40];
     const rows = (m.prices || []).map(p => `<div class="lm-pr"><span>${lmEsc(p.grade.replace(/ ?10% Ethanol/i, ' E10'))}</span><b>$${p.price.toFixed(2)}</b></div>`).join('') ||
       '<div class="lm-pr"><span>No price listed</span><b>--</b></div>';
-    const upd = (m.updated || '').split(' ')[0];
+    const upd = lmUpd(m.updated);
     cards.push({x, y, left: off[0] < 0, ex: off[0] < 0 ? x + off[0] + 300 : x + off[0], ey: y + off[1],
       html: `<div class="lm-pin" style="left:${x}px;top:${y}px"></div>
       <div class="lm-card"><div class="lm-hd"><span class="lm-ic">${LM_GAS}</span>
-      <div><div class="lm-nm">${lmEsc(m.name)}</div><div class="lm-sb">${upd ? 'Updated ' + lmEsc(upd) : ''}</div></div></div>${rows}</div>`});
+      <div><div class="lm-nm">${lmEsc(m.name)}</div><div class="lm-sb">${lmEsc(upd)}</div></div></div>${rows}</div>`});
   });
   // dam: net flow, green when the lakes are gaining water, red when they're losing it
   const [dx, dy] = lmXY(LM_DAM[0], LM_DAM[1]), net = F.net_cfs;
@@ -6158,6 +6166,14 @@ function renderFlow() {
 const PM_W = 1920, PM_H = 1200, PM_LAT = 37.118, PM_LON = -79.672, PM_RES = 156543.03392 / 2 ** 13 / 0.6;
 const PM_CROP = [470, 110, 1440, 1060];               // x, y, width, height of the part shown
 const PM_DAM = [__DAMLAT__, __DAMLON__], PM_HOME = [CFG.lat, CFG.lon];
+function lmUpd(u) {   // "10/22/2026 4:43 PM" -> "Prices updated Oct 22" (year added if it isn't this year)
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(u || '');
+  if (!m) return u ? 'Prices updated ' + u.split(' ')[0] : '';
+  const d = new Date(+m[3], m[1] - 1, +m[2]), now = new Date();
+  const opt = {month: 'short', day: 'numeric'};
+  if (d.getFullYear() !== now.getFullYear()) opt.year = 'numeric';
+  return 'Prices updated ' + d.toLocaleDateString('en-US', opt);
+}
 const PM_GAS = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 3h9a1 1 0 0 1 1 1v8h1.5A2.5 2.5 0 0 1 18 14.5V18a1 1 0 0 0 2 0V9.4l-2.7-2.7 1.4-1.4 3 3c.2.2.3.4.3.7V18a3 3 0 0 1-6 0v-3.5a.5.5 0 0 0-.5-.5H14v6h1v2H2v-2h1V4a1 1 0 0 1 1-1zm1 2v5h7V5H5z"/></svg>';
 const PM_DAMIC = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 4h4l3 16H3V4zm6 0h12v3H9.6L9 4zm1.2 5H21v3H10.8l-.6-3zm1 5H21v3h-9.2l-.6-3z"/></svg>';
 const pmMerc = (lat, lon) => [lon * 20037508.34 / 180, Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137];
@@ -6202,8 +6218,8 @@ function renderMap() {
   $('pm-marks').innerHTML = m;
   // gas
   $('pm-gas').innerHTML = (D.marinas || []).map(g => {
-    const upd = (g.updated || '').split(' ')[0];
-    return `<div class="gas"><span class="ic">${PM_GAS}</span><div><div class="mname">${esc(g.name)}</div><div class="msub">${upd ? 'Updated ' + esc(upd) : ''}</div></div></div>` +
+    const upd = lmUpd(g.updated);
+    return `<div class="gas"><span class="ic">${PM_GAS}</span><div><div class="mname">${esc(g.name)}</div><div class="msub">${esc(upd)}</div></div></div>` +
       ((g.prices || []).map(p => `<div class="gasrow"><span>${esc(p.grade.replace(/ ?10% Ethanol/i, ' E10'))}</span><b>$${p.price.toFixed(2)}</b></div>`).join('') ||
        '<div class="gasrow"><span>No price listed</span><b>--</b></div>');
   }).join('<div class="mgap"></div>') || '<div class="sub">Waiting for marina gas prices</div>';
