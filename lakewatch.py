@@ -4072,7 +4072,7 @@ PAGE = r"""<!doctype html>
         <div style="text-align:right"><span id="s-set">--</span><em id="s-setm"></em><small>Sunset <span style="color:#ff7a5a">&#9660;</span></small></div></div></div>
     <div class="wx-tile"><h4>Rain</h4><div class="v"><span id="r-today">--</span><small>today</small></div>
       <div><div class="s" id="r-sub"></div><div class="s" id="r-state"></div></div></div>
-    <div class="wx-tile"><h4>Pressure</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
+    <div class="wx-tile"><h4>Barometer</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
       <div class="s"><span class="orange" id="b-tw"></span> <span id="b-out"></span></div></div>
   </div>
   <div class="wx-fc" id="w-days"></div>
