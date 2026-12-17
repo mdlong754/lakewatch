@@ -3701,6 +3701,11 @@ PAGE = r"""<!doctype html>
                   transform:translate(-50%,-50%); }
   #t-hr { font-size:2.3vh; font-weight:400; color:#d6e6ff; width:9vw; text-align:right; white-space:nowrap; }
   .wx-four { display:grid; grid-template-columns:repeat(4,1fr); text-align:center; border-top:.2vh solid #1f4466; padding-top:1.6vh; }
+  .wx-moon { display:flex; align-items:center; border-top:.2vh solid #1f4466; padding-top:1.4vh; color:#d6e6ff; white-space:nowrap; }
+  .wx-moon .cur { font-size:2.6vh; margin-right:1.2vw; } .wx-moon .cur b { color:#fff; } .wx-moon .cur .e { font-size:4vh; vertical-align:middle; }
+  .wx-moon .cur small { display:block; font-size:1.9vh; color:#8fa8c8; margin-left:4.8vh; }
+  .wx-moon .nx { flex:1; text-align:center; border-left:.2vh solid #1f4466; }
+  .wx-moon .nx .e { font-size:3vh; } .wx-moon .nx .n { font-size:1.7vh; color:#8fa8c8; } .wx-moon .nx .d { font-size:2.3vh; color:#fff; }
   .wx-four .l { font-size:2.3vh; color:#8fa8c8; } .wx-four .v { font-size:4.4vh; color:#fff; margin-top:.3vh; white-space:nowrap; }
   #t-lake { color:#7fb2e5; } #t-lake.stale { color:#5f7f9c; } #t-lakec { font-size:1.8vh; color:#8fa8c8; white-space:nowrap; }
   .uvbadge { display:inline-block; font-size:2.2vh; font-weight:700; color:#000; padding:0 .5vw; border-radius:.5vh;
@@ -4047,7 +4052,7 @@ PAGE = r"""<!doctype html>
 </div>
 <div class="screen" id="s-weather">
   <div class="wx-top"><div class="wx-clock"><b id="c-time"></b><span id="c-date"></span></div>
-    <div class="wx-pills"><span class="wx-pill" id="w-moon"></span><span class="wx-pill" id="w-place"></span></div></div>
+    <div class="wx-pills"><span class="wx-pill" id="w-place"></span></div></div>
   <div class="wx-now">
     <div class="wx-hero"><svg id="fc-icon" viewBox="0 0 100 100"></svg><div id="t-now">--</div>
       <div class="wx-cond"><span id="fc-text">--</span><div id="t-feel"></div></div></div>
@@ -4059,6 +4064,7 @@ PAGE = r"""<!doctype html>
       <div><div class="l">Humidity</div><div class="v" id="t-hum">--</div></div>
       <div><div class="l">Dew Point</div><div class="v" id="t-dew">--</div></div>
       <div><div class="l">UV</div><div class="v"><span id="s-uv">--</span><span class="uvbadge" id="s-uvl"></span></div></div></div>
+    <div class="wx-moon" id="w-moon"></div>
   </div>
   <div class="wx-tiles">
     <div class="wx-tile wx-wind"><h4>Wind</h4>
@@ -4503,7 +4509,44 @@ function tickClock() {
   const d = new Date();
   $('c-date').textContent = d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'});
   $('c-time').textContent = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
-  $('w-moon').innerHTML = moonPhase(d);
+  if (d.getMinutes() !== tickClock.min) { tickClock.min = d.getMinutes(); renderMoon(d); }
+}
+// Moon phases: dates of new, first quarter, full and last quarter moons from Meeus,
+// "Astronomical Algorithms" ch. 49 (main correction terms; good to a few minutes).
+const MOON_NAMES = ['New Moon', 'First Quarter', 'Full Moon', 'Last Quarter'];
+const MOON_EMOJI = ['&#127761;', '&#127763;', '&#127765;', '&#127767;'];
+function moonEvent(k) {     // k = lunation number + 0, .25, .5 or .75; returns a Date
+  const r = Math.PI / 180, T = k / 1236.85, E = 1 - 0.002516 * T, q = Math.round((k - Math.floor(k)) * 4) % 4;
+  const M = (2.5534 + 29.1053567 * k) * r, Mp = (201.5643 + 385.81693528 * k) * r, F = (160.7108 + 390.67050284 * k) * r;
+  let jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * T * T, c;
+  if (q === 0) c = -0.4072 * Math.sin(Mp) + 0.17241 * E * Math.sin(M) + 0.01608 * Math.sin(2 * Mp) + 0.01039 * Math.sin(2 * F)
+                   + 0.00739 * E * Math.sin(Mp - M) - 0.00514 * E * Math.sin(Mp + M) + 0.00208 * E * E * Math.sin(2 * M);
+  else if (q === 2) c = -0.40614 * Math.sin(Mp) + 0.17302 * E * Math.sin(M) + 0.01614 * Math.sin(2 * Mp) + 0.01043 * Math.sin(2 * F)
+                   + 0.00734 * E * Math.sin(Mp - M) - 0.00515 * E * Math.sin(Mp + M) + 0.00209 * E * E * Math.sin(2 * M);
+  else {
+    c = -0.62801 * Math.sin(Mp) + 0.17172 * E * Math.sin(M) - 0.01183 * E * Math.sin(Mp + M) + 0.00862 * Math.sin(2 * Mp)
+        + 0.00804 * Math.sin(2 * F) + 0.00454 * E * Math.sin(Mp - M) + 0.00204 * E * E * Math.sin(2 * M);
+    const w = 0.00306 - 0.00038 * E * Math.cos(M) + 0.00026 * Math.cos(Mp) - 0.00002 * Math.cos(Mp - M)
+              + 0.00002 * Math.cos(Mp + M) + 0.00002 * Math.cos(2 * F);
+    c += q === 1 ? w : -w;
+  }
+  return {q, when: new Date((jde + c - 2440587.5) * 864e5)};
+}
+function renderMoon(now) {
+  const k0 = Math.floor((now.getFullYear() + now.getMonth() / 12 - 2000) * 12.3685) - 2, ev = [];
+  for (let k = k0; k < k0 + 5; k++) for (let q = 0; q < 4; q++) ev.push(moonEvent(k + q / 4));
+  ev.sort((a, b) => a.when - b.when);
+  const past = ev.filter(e => e.when <= now), next = ev.filter(e => e.when > now).slice(0, 4);
+  const lastNew = past.filter(e => e.q === 0).pop(), prev = past[past.length - 1];
+  const age = lastNew ? (now - lastNew.when) / 864e5 : 0;
+  const lit = Math.round((1 - Math.cos(2 * Math.PI * age / 29.530588853)) / 2 * 100);
+  // name: the phase itself within a day of it, otherwise waxing/waning crescent/gibbous
+  const near = [prev, next[0]].find(e => e && Math.abs(e.when - now) < 864e5);
+  const between = ['Waxing Crescent', 'Waxing Gibbous', 'Waning Gibbous', 'Waning Crescent'];
+  const name = near ? MOON_NAMES[near.q] : between[prev ? prev.q : 0];
+  const fmt = d => d.toLocaleDateString([], {month:'short', day:'numeric'});
+  $('w-moon').innerHTML = `<div class="cur"><span class="e">&#${0x1F311 + Math.floor(age / 29.530588853 * 8 + 0.5) % 8};</span> <b>${name}</b><small>${lit}% lit</small></div>` +
+    next.map(e => `<div class="nx"><div class="e">${MOON_EMOJI[e.q]}</div><div class="n">${MOON_NAMES[e.q]}</div><div class="d">${fmt(e.when)}</div></div>`).join('');
 }
 tickClock();
 setInterval(tickClock, 1000);
