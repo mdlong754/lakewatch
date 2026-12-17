@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, date
 def build(now_str="2026-11-17T15:45", rain_hours=(), past_days=31, code_now=0, codes_after=None):
     now = datetime.fromisoformat(now_str)
     start = datetime.combine(now.date() - timedelta(days=past_days), datetime.min.time())
-    hours = [start + timedelta(hours=i) for i in range((past_days + 2) * 24)]
+    hours = [start + timedelta(hours=i) for i in range((past_days + 7) * 24)]
     def temp(h): return 45 + 15 * math.sin((h.hour - 9) / 24 * 2 * math.pi) + (h - start).days * 0.05
     def rad(h): return max(0, 580 * math.sin((h.hour - 7) / 10 * math.pi)) if 7 <= h.hour <= 17 else 0
     H = {"time": [h.strftime("%Y-%m-%dT%H:%M") for h in hours],
@@ -28,7 +28,11 @@ def build(now_str="2026-11-17T15:45", rain_hours=(), past_days=31, code_now=0, c
          "sunrise": [f"{d}T07:00" for d in days], "sunset": [f"{d}T17:07" for d in days],
          "daylight_duration": [36425.0 for d in days],
          "precipitation_sum": [round(sum(H["precipitation"][i] for i, h in enumerate(hours) if h.date() == d), 2) for d in days],
-         "precipitation_probability_max": [80 if any(h.date() == d for h in rain_hours) else 10 for d in days]}
+         "precipitation_probability_max": [80 if any(h.date() == d for h in rain_hours) else 10 for d in days],
+         # forecast days after today cycle through a few kinds of weather
+         "weather_code": [code_now if d <= now.date() else [2, 61, 3, 0, 1, 71, 95][(d - now.date()).days % 7] for d in days],
+         "wind_speed_10m_max": [round(6 + (i * 3) % 9, 1) for i, d in enumerate(days)],
+         "wind_direction_10m_dominant": [(i * 47) % 360 for i, d in enumerate(days)]}
     mt = [now - timedelta(minutes=15 * k) for k in range(8, -2, -1)]
     M = {"time": [m.strftime("%Y-%m-%dT%H:%M") for m in mt], "wind_speed_10m": [1.1, 1, 1.1, 1.1, 2.1, 2.2, 2.5, 2.6, 2.7, 2.9]}
     raining = any(abs((h - now).total_seconds()) < 3600 for h in rain_hours)

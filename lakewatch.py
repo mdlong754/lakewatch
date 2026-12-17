@@ -534,9 +534,10 @@ def get_weather():
         "hourly": "temperature_2m,weather_code,pressure_msl,precipitation,precipitation_probability,"
                   "wind_speed_10m,wind_direction_10m,wind_gusts_10m,shortwave_radiation",
         "daily": "temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,"
-                 "precipitation_sum,precipitation_probability_max",
+                 "precipitation_sum,precipitation_probability_max,weather_code,"
+                 "wind_speed_10m_max,wind_direction_10m_dominant",
         "temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch",
-        "timezone": "America/New_York", "past_days": 31, "forecast_days": 2})
+        "timezone": "America/New_York", "past_days": 31, "forecast_days": 7})
     global _om_raw
     _om_raw = d
     today = d["current"]["time"][:10]
@@ -644,8 +645,25 @@ def summarize_weather(d):
     else: outlook = "Conditions unchanged"
 
     r1 = lambda x, n=1: None if x is None else round(x, n)
+
+    # the next 5 days (starting tomorrow), for the forecast cards
+    def daily(key, i):
+        v = D.get(key)
+        return v[i] if v and i < len(v) else None
+    days_out = []
+    for i in range(ti + 1, min(ti + 6, len(days))):
+        g, words = sky(daily("weather_code", i))
+        days_out.append({
+            "day": days[i].strftime("%a"), "date": days[i].isoformat(), "group": g, "text": words,
+            "high": r1(daily("temperature_2m_max", i), 0), "low": r1(daily("temperature_2m_min", i), 0),
+            "rain_chance": daily("precipitation_probability_max", i), "rain": r1(daily("precipitation_sum", i), 2),
+            "wind": r1(daily("wind_speed_10m_max", i), 0),
+            "wind_dir": compass(daily("wind_direction_10m_dominant", i) or 0)[0]
+                        if daily("wind_direction_10m_dominant", i) is not None else ""})
+
     return {
         "place": WEATHER_PLACE, "updated": now.isoformat(),
+        "days": days_out,
         "is_day": bool(cur.get("is_day")),
         "forecast": {
             "group": group, "text": sky_text, "temp": r1(H["temperature_2m"][ni], 0),
@@ -669,6 +687,12 @@ def summarize_weather(d):
         "solar": {
             "radiation": round(rad), "uv": r1(cur.get("uv_index") or 0), "uv_level": uv_level(cur.get("uv_index") or 0),
             "sunrise": hour_label(sunrise), "sunset": hour_label(sunset),
+            "noon": hour_label(sunrise + (sunset - sunrise) / 2),
+            "day_hrs": int((sunset - sunrise).total_seconds() // 3600),
+            "day_mins": int((sunset - sunrise).total_seconds() % 3600 // 60),
+            "night_fraction": (lambda nr: max(0.0, min(1.0, (now - sunset) / (nr - sunset))) if now >= sunset
+                               else max(0.0, min(1.0, 1 - (sunrise - now) / (sunrise - (sunset - timedelta(days=1))))))(
+                datetime.fromisoformat(D["sunrise"][ti + 1]) if ti + 1 < len(days) else sunrise + timedelta(days=1)),
             "day_fraction": max(0.0, min(1.0, (now - sunrise) / (sunset - sunrise))),
             "left_hrs": int(left.total_seconds() // 3600), "left_mins": int(left.total_seconds() % 3600 // 60),
             "left_to": left_to, "sun_hours": r1(sun_hours, 2), "solar": solar},
@@ -1109,7 +1133,7 @@ def merge_station(w):
 
 def blank_weather():
     """Empty summary so the screen can still show station readings if Open-Meteo has never answered."""
-    return {"place": WEATHER_PLACE, "updated": None, "is_day": True,
+    return {"place": WEATHER_PLACE, "updated": None, "is_day": True, "days": [],
             "forecast": {"group": "unknown", "text": "Forecast unavailable", "temp": None, "wind": None, "wind_dir": "",
                          "low": None, "high": None, "low_high_day": "Today", "rain_chance": None,
                          "rain_chance_day": None, "for_time": "--"},
@@ -1117,7 +1141,7 @@ def blank_weather():
                      "per_24h": None, "range_low": None, "range_high": None, "feels": None, "humidity": None, "dew": None},
             "wind": {"now": None, "avg": None, "gust": None, "max_gust": None, "deg": 0, "dir": "", "dir_words": "",
                      "beaufort": ""},
-            "solar": {"radiation": 0, "uv": 0, "uv_level": "Low", "sunrise": "", "sunset": "", "day_fraction": 0,
+            "solar": {"radiation": 0, "uv": 0, "uv_level": "Low", "sunrise": "", "sunset": "", "noon": "", "day_hrs": 0, "day_mins": 0, "day_fraction": 0, "night_fraction": 0,
                       "left_hrs": 0, "left_mins": 0, "left_to": "", "sun_hours": None, "solar": ""},
             "rain": {"today": None, "yesterday": None, "month": None, "year": None, "rate": 0, "raining": False},
             "baro": {"now": None, "low": None, "low_time": "", "high": None, "high_time": "", "trend": 0,
@@ -3651,85 +3675,61 @@ PAGE = r"""<!doctype html>
   .fl-lk hr { border:none; border-top:.2vh solid #3d3480; margin:2vh 0; }
   .fl-lk .l { font-size:2.3vh; color:var(--muted); white-space:nowrap; } .fl-lk .v { font-size:5vh; font-weight:700; white-space:nowrap; }
   #fl-wire { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
-  /* ---- weather screen (screen 5) ---- */
-  #s-weather { padding:1.6vh 2.8vw 6.2vh; display:none; background:#000; }
+  /* ---- weather screen (screen 1): now + tiles + 5-day forecast ---- */
+  #s-weather { padding:2vh 2.8vw 6vh; display:none; background:#000; }
   #s-weather.show { display:grid; }
-  #s-weather { grid-template-columns:1fr 1fr 1fr; grid-template-rows:1fr 1fr; gap:1.2vh .9vw;
-                align-items:stretch; justify-items:stretch; }
-  .wp { border:.25vh solid #7fb2e5; border-radius:.6vh; padding:.9vh .8vw; position:relative;
-        display:flex; flex-direction:column; justify-content:space-between; min-width:0; min-height:0; }
-  .wp h3 { font-size:2.9vh; font-weight:700; text-align:center; color:#fff; margin-bottom:.4vh; }
-  .wl { font-size:2.6vh; font-weight:700; color:#fff; }
-  .wv { font-size:4.6vh; color:#d6e6ff; }
-  .ws { font-size:2.4vh; color:#d6e6ff; }
+  #s-weather { grid-template-columns:52fr 48fr; grid-template-rows:auto minmax(0,1fr) 32vh; gap:1.6vh 1.2vw;
+               align-items:stretch; justify-items:stretch; }
   .blue { color:#4ea4ff !important; } .red { color:#ff6f6f !important; } .orange { color:#ffb24a !important; }
-  .green { color:#6bf08f !important; } .yellowgreen { color:#c8f04a !important; }
-  .cols { display:flex; justify-content:space-around; align-items:flex-start; text-align:center; }
-  .cols > div { flex:1; }
-  /* forecast */
-  .fc-top { display:flex; gap:.6vw; }
-  .fc-top .icon { width:12vh; height:12vh; flex:0 0 auto; }
-  .fc-cond { display:flex; flex-direction:column; flex:1.1; }
-  .fc-cond .row2 { display:flex; align-items:center; gap:.6vw; margin-top:.6vh; }
-  .fc-cond .txt { font-size:2.9vh; color:#d6e6ff; line-height:1.3; }
-  .fc-wind { flex:1; text-align:center; }
-  .fc-bottom { display:flex; text-align:center; }
-  .fc-bottom > div { flex:1; }
-  .fc-lh { font-size:2.7vh; font-weight:700; margin-top:.3vh; }
-  .fc-for { position:absolute; right:.8vw; bottom:.6vh; font-size:2.1vh; color:#d6e6ff; }
-  /* temperature */
-  .bigtemp { font-size:15vh; line-height:1; text-align:center; color:#6bf08f; }
-  .tnowrow { display:flex; align-items:center; justify-content:center; gap:1.6vw; }
-  .tnowrow .bigtemp { font-size:16vh; }
-  .tlake { text-align:center; border-left:.25vh solid #2f5f8f; padding-left:1.4vw; line-height:1.15; }
-  .tlake .tl1 { font-size:2.6vh; font-weight:700; letter-spacing:.08em; color:#9fc4e8; }
-  .tlake .tl2 { font-size:8vh; color:#5ad1ff; white-space:nowrap; } .tlake .tl2.stale { color:#6f9fc0; }
-  .tlake .tl3 { font-size:2.4vh; color:#9fc4e8; white-space:nowrap; }
-  .tbar { display:flex; align-items:center; gap:.6vw; font-size:2.4vh; margin:0 .4vw; }
-  .tbar .track { flex:1; height:1.1vh; border-radius:.6vh; position:relative;
-                 background:linear-gradient(90deg,#4ea4ff,#7ff0ff 35%,#fff59a 65%,#ff8f5e); }
-  .tbar .dot { position:absolute; top:50%; width:1.4vh; height:1.4vh; border-radius:50%; background:#fff;
-               border:.25vh solid #333; transform:translate(-50%,-50%); }
-  .trow { display:flex; text-align:center; }
-  .trow > div { flex:1; }
-  .trow .wv { font-size:5.2vh; }
-  #t-hr { font-size:3.2vh; white-space:nowrap; align-self:center; }
-  .trow.ws { margin-bottom:1vh; }
-  .trow { align-items:center; }
-  /* wind */
-  .wind-wrap { flex:1; position:relative; min-height:0; }
-  .wind-wrap svg { position:absolute; inset:0; width:100%; height:100%; }
-  .wind-corner { position:absolute; font-size:2.4vh; text-align:center; line-height:1.25; }
-  .wind-side { position:absolute; top:50%; transform:translateY(-50%); text-align:center; font-size:4.4vh; color:#d6e6ff; line-height:1.15; }
-  /* solar */
-  .uvbadge { display:inline-block; font-size:2.4vh; font-weight:700; color:#000; padding:.2vh .5vw; border-radius:.4vh; vertical-align:middle; margin-left:.3vw; }
-  .sunbar { position:relative; height:1.2vh; margin:1.6vh .3vw .8vh; border-radius:.3vh;
-            background:linear-gradient(90deg,#3a5f9a 0 6%,#4ea4ff 6% 94%,#3a5f9a 94%); }
-  .sunbar .sun { position:absolute; top:50%; transform:translate(-50%,-50%); font-size:3.6vh; color:#ffd23a; line-height:1; }
-  /* rain */
-  .rain-wrap { display:flex; flex:1; min-height:0; }
-  .rain-grid { flex:1; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; text-align:center; align-items:center; }
-  .rain-tube { width:5.5vw; position:relative; }
-  .rain-tube svg { position:absolute; inset:0; width:100%; height:100%; }
-  .rain-foot { display:flex; justify-content:space-between; font-size:2.4vh; color:#d6e6ff; padding:0 .6vw; }
-  .rainbox { display:flex; flex-direction:column; min-height:0; }
-  .rainbox .wp { flex:0 0 72%; }
-  .clock { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
-           font-size:3.8vh; color:#fff; line-height:1.25; }
-  /* barometer */
-  .baro-wrap { flex:1; position:relative; min-height:0; margin-top:.6vh; }
-  .baro-wrap svg { position:absolute; inset:0; width:100%; height:100%; }
-  .src { position:absolute; top:-1.15vh; right:.8vw; font-size:1.35vh; font-weight:700; letter-spacing:.06em;
-         text-transform:uppercase; padding:.15vh .5vw; border-radius:.5vh; background:#000; line-height:1.4; }
-  .src.station { background:#1f7a3f; color:#eafff0; border:.15vh solid #1f7a3f; }
-  .src.model { border:.15vh solid #c9922e; color:#ffc76b; }
-  #b-tr { white-space:nowrap; font-size:2.1vh; }
-  .lightning { font-size:2.6vh; color:#ffd23a; margin-top:.6vh; }
-  .dot { display:inline-block; width:1.3vh; height:1.3vh; border-radius:50%; margin-right:.5vw; vertical-align:middle; }
+  .wx-top { grid-column:1/3; display:flex; justify-content:space-between; align-items:center; }
+  .wx-clock { font-size:3.4vh; white-space:nowrap; } .wx-clock b { font-weight:700; } .wx-clock span { color:#8fa8c8; margin-left:.8vw; }
+  .wx-pills { display:flex; gap:1vw; align-items:center; }
+  .wx-pill { display:inline-flex; align-items:center; border:.2vh solid #2c5a8a; background:#0a1a2c; border-radius:.8vh;
+             padding:.5vh 1vw; font-size:2.3vh; color:#fff; white-space:nowrap; }
+  .dot { display:inline-block; width:1.3vh; height:1.3vh; border-radius:50%; margin-right:.6vw; }
   .dot.ok { background:#3fd46b; box-shadow:0 0 .8vh #3fd46b; } .dot.warn { background:#ffb24a; } .dot.info { background:#7fb2e5; }
-  .wfoot { position:fixed; bottom:1.4vh; font-size:2.2vh; color:#d6e6ff; }
-  .wfoot.left { left:2.8vw; } .wfoot.right { right:2.8vw; }
-  .wfoot span { border:.2vh solid #2f5f8f; background:#0b2340; border-radius:.6vh; padding:.4vh 1vw; }
+  .wx-now { border:.25vh solid #7fb2e5; border-radius:1vh; padding:2vh 1.8vw; display:flex; flex-direction:column;
+            justify-content:space-between; min-width:0; min-height:0; }
+  .wx-hero { display:flex; align-items:center; gap:1.4vw; min-width:0; }
+  .wx-hero svg { width:17vh; height:17vh; flex:none; }
+  #t-now { font-size:19vh; font-weight:300; color:#6bf08f; line-height:.9; letter-spacing:-.02em; white-space:nowrap; }
+  .wx-cond { font-size:3.2vh; color:#fff; line-height:1.3; flex:none; width:14vw; } .wx-cond div { font-size:2.6vh; color:#d6e6ff; margin-top:.8vh; }
+  .wx-lh { display:flex; align-items:center; gap:1vw; font-size:3vh; font-weight:700; }
+  .wx-lh small { display:block; font-size:1.9vh; font-weight:400; color:#d6e6ff; text-align:center; }
+  .wx-lh .bar { flex:1; position:relative; height:1.2vh; border-radius:.6vh; background:linear-gradient(90deg,#4ea4ff,#7ee0c0,#ffd23a,#ff8a5a); }
+  .wx-lh .bar i { position:absolute; top:50%; width:1.6vh; height:1.6vh; border-radius:50%; background:#fff; border:.25vh solid #333;
+                  transform:translate(-50%,-50%); }
+  #t-hr { font-size:2.3vh; font-weight:400; color:#d6e6ff; width:9vw; text-align:right; white-space:nowrap; }
+  .wx-four { display:grid; grid-template-columns:repeat(4,1fr); text-align:center; border-top:.2vh solid #1f4466; padding-top:1.6vh; }
+  .wx-four .l { font-size:2.3vh; color:#8fa8c8; } .wx-four .v { font-size:4.4vh; color:#fff; margin-top:.3vh; white-space:nowrap; }
+  #t-lake { color:#7fb2e5; } #t-lake.stale { color:#5f7f9c; } #t-lakec { font-size:1.8vh; color:#8fa8c8; white-space:nowrap; }
+  .uvbadge { display:inline-block; font-size:2.2vh; font-weight:700; color:#000; padding:0 .5vw; border-radius:.5vh;
+             vertical-align:middle; margin-left:.4vw; }
+  .wx-tiles { min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:1.4vh .9vw; }
+  .wx-tile { min-height:0; min-width:0; overflow:hidden; border:.25vh solid #2c4f74; border-radius:1vh; padding:1.4vh 1vw;
+             display:flex; flex-direction:column; justify-content:space-between; }
+  .wx-tile h4 { font-size:2.2vh; color:#8fa8c8; letter-spacing:.12em; text-transform:uppercase; font-weight:700; }
+  .wx-tile .v { font-size:5.4vh; color:#fff; white-space:nowrap; } .wx-tile .v small { font-size:2.6vh; color:#d6e6ff; margin-left:.3vw; }
+  .wx-tile .s { font-size:2.3vh; color:#d6e6ff; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #wind-svg { width:11vh; height:11vh; flex:none; }
+  .lightning { color:#ffd23a; }
+  .wx-sun { background:linear-gradient(180deg,#0b0f1c,#141a2c 70%,#1b1a24); border-color:#3a3550; }
+  .wx-sun .head { display:flex; justify-content:space-between; align-items:center; }
+  .wx-sun .tag { background:#3a2a10; color:#ffcf5a; border-radius:2vh; padding:.3vh .8vw; font-size:2.1vh; font-weight:700; white-space:nowrap; }
+  .wx-sun .tag.night { background:#1c2440; color:#b9c8ff; }
+  .srow { display:flex; justify-content:space-between; align-items:flex-end; font-size:2.7vh; font-weight:700; color:#fff; white-space:nowrap; }
+  .srow em { font-style:normal; font-size:2vh; font-weight:400; margin-left:.3vw; }
+  .srow small { display:block; font-size:1.9vh; font-weight:400; color:#8fa8c8; }
+  .srow .mid { text-align:center; color:#d6e6ff; font-size:2.2vh; font-weight:400; }
+  #sun-svg { width:100%; height:100%; display:block; }
+  .wx-fc { grid-column:1/3; display:grid; grid-template-columns:repeat(5,1fr); gap:.9vw; min-height:0; }
+  .wx-day { border:.25vh solid #2c4f74; border-radius:1vh; background:#06111e; display:flex; flex-direction:column;
+            align-items:center; justify-content:space-between; padding:1.4vh .6vw 1.6vh; min-width:0; }
+  .wx-day .d { font-size:3vh; font-weight:700; color:#fff; } .wx-day svg { width:10vh; height:10vh; }
+  .wx-day .t { font-size:4.4vh; white-space:nowrap; }
+  .wx-day .r { font-size:2.4vh; color:#d6e6ff; display:flex; gap:1.2vw; white-space:nowrap; }
+  .wx-fcnone { grid-column:1/-1; display:flex; align-items:center; justify-content:center; font-size:2.6vh; color:#8fa8c8;
+               border:.25vh solid #2c4f74; border-radius:1vh; }
 
   /* ---- air traffic screen (screen 8) ---- */
   #s-traffic { padding:0; background:#04070b; overflow:hidden; }
@@ -4042,86 +4042,35 @@ PAGE = r"""<!doctype html>
   </div>
 </div>
 <div class="screen" id="s-weather">
-  <div class="wp" id="w-fc"><span class="src model" data-src="forecast"></span>
-    <h3>Forecast</h3>
-    <div class="fc-top">
-      <div class="fc-cond"><div class="wl" style="text-align:center">Conditions</div>
-        <div class="row2"><svg class="icon" id="fc-icon" viewBox="0 0 100 100"></svg><div class="txt" id="fc-text">--</div></div></div>
-      <div class="fc-wind"><div class="wl">Wind Speed</div><div class="wv" id="fc-wind">--</div></div>
-    </div>
-    <div class="fc-bottom">
-      <div><div class="wl">Temperature</div><div class="wv" id="fc-temp">--</div>
-        <div class="fc-lh"><span class="blue" id="fc-lo"></span>&nbsp; <span class="red" id="fc-hi"></span></div></div>
-      <div><div class="wl">Rainfall</div><div class="wv" id="fc-rain">--</div><div class="ws" id="fc-rainday"></div></div>
-    </div>
-    <div style="height:1.6vh"></div>
-    <div class="fc-for" id="fc-for"></div>
+  <div class="wx-top"><div class="wx-clock"><b id="c-time"></b><span id="c-date"></span></div>
+    <div class="wx-pills"><span class="wx-pill" id="w-moon"></span><span class="wx-pill" id="w-place"></span></div></div>
+  <div class="wx-now">
+    <div class="wx-hero"><svg id="fc-icon" viewBox="0 0 100 100"></svg><div id="t-now">--</div>
+      <div class="wx-cond"><span id="fc-text">--</span><div id="t-feel"></div></div></div>
+    <div class="wx-lh"><div><span class="blue" id="t-lo">--</span><small id="t-lot"></small></div>
+      <div class="bar"><i id="t-dot"></i></div><div><span class="red" id="t-hi">--</span><small id="t-hit"></small></div>
+      <div id="t-hr"></div></div>
+    <div class="wx-four">
+      <div><div class="l">Lake</div><div class="v" id="t-lake">--</div><div id="t-lakec"></div></div>
+      <div><div class="l">Humidity</div><div class="v" id="t-hum">--</div></div>
+      <div><div class="l">Dew Point</div><div class="v" id="t-dew">--</div></div>
+      <div><div class="l">UV</div><div class="v"><span id="s-uv">--</span><span class="uvbadge" id="s-uvl"></span></div></div></div>
   </div>
-
-  <div class="wp" id="w-temp"><span class="src model" data-src="temp"></span>
-    <h3>Outdoor Temperature (&deg;F)</h3>
-    <div class="tnowrow"><div class="bigtemp" id="t-now">--</div>
-      <div class="tlake"><div class="tl1">LAKE</div><div class="tl2" id="t-lake">--</div><div class="tl3" id="t-lakec"></div></div></div>
-    <div class="tbar"><span class="blue" id="t-rlo"></span><div class="track"><div class="dot" id="t-dot"></div></div><span class="red" id="t-rhi"></span></div>
-    <div><div class="trow"><div class="wv blue" id="t-lo"></div><div class="wv red" id="t-hr"></div><div class="wv red" id="t-hi"></div></div>
-    <div class="trow ws"><div id="t-lot"></div><div class="blue" id="t-24"></div><div id="t-hit"></div></div></div>
-    <div><div class="trow"><div class="wl">Feels Like</div><div class="wl">Humidity</div><div class="wl">Dew Point</div></div>
-    <div class="trow"><div class="wv" id="t-feel"></div><div class="wv" id="t-hum"></div><div class="wv" id="t-dew"></div></div></div>
+  <div class="wx-tiles">
+    <div class="wx-tile"><h4>Wind</h4>
+      <div style="display:flex;align-items:center;gap:1vw"><svg id="wind-svg" viewBox="0 0 100 100"></svg><div class="v"><span id="w-now">--</span><small>mph</small></div></div>
+      <div class="s" id="w-sub"></div></div>
+    <div class="wx-tile"><h4>Rain</h4><div class="v"><span id="r-today">--</span><small>today</small></div>
+      <div><div class="s" id="r-sub"></div><div class="s" id="r-state"></div></div></div>
+    <div class="wx-tile"><h4>Pressure</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
+      <div class="s"><span class="orange" id="b-tw"></span> <span id="b-out"></span></div></div>
+    <div class="wx-tile wx-sun"><div class="head"><h4>Sun</h4><span class="tag" id="s-tag"></span></div>
+      <div style="flex:1;min-height:0;margin:.6vh -.4vw"><svg id="sun-svg" viewBox="0 0 400 150" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div class="srow"><div><span id="s-rise">--</span><em id="s-risem"></em><small><span style="color:#ffb43a">&#9650;</span> Sunrise</small></div>
+        <div class="mid"><span id="s-len"></span><small id="s-noon"></small></div>
+        <div style="text-align:right"><span id="s-set">--</span><em id="s-setm"></em><small>Sunset <span style="color:#ff7a5a">&#9660;</span></small></div></div></div>
   </div>
-
-  <div class="wp" id="w-wind"><span class="src model" data-src="wind"></span>
-    <h3>Wind Speed</h3>
-    <div class="wind-wrap">
-      <svg viewBox="0 0 300 210" preserveAspectRatio="xMidYMid meet" id="wind-svg"></svg>
-      <div class="wind-corner" style="left:0;top:0"><span class="ws">Avg <span class="orange" id="w-avg"></span></span><br><span class="ws">Wind</span></div>
-      <div class="wind-corner" style="right:0;top:0"><span class="ws">Max <span class="orange" id="w-max"></span></span><br><span class="ws">Gust</span></div>
-      <div class="wind-side" style="left:.4vw"><span id="w-l"></span><br><span style="font-size:2.3vh">mph</span></div>
-      <div class="wind-side" style="right:.4vw"><span id="w-r"></span><br><span style="font-size:2.3vh">mph</span></div>
-      <div class="wind-corner" style="left:0;bottom:0"><span class="ws" id="w-bf"></span></div>
-      <div class="wind-corner" style="right:0;bottom:0"><span class="ws">Direction: <span class="yellowgreen" id="w-dir"></span></span></div>
-    </div>
-  </div>
-
-  <div class="wp" id="w-solar"><span class="src model" data-src="solar"></span>
-    <h3>Solar &nbsp;|&nbsp; UV</h3>
-    <div class="cols"><div><div class="wl">Radiation</div><div class="wv" id="s-rad"></div></div>
-      <div><div class="wl">UV Index</div><div class="wv"><span id="s-uv"></span><span class="uvbadge" id="s-uvl"></span></div></div></div>
-    <div><div class="cols" style="justify-content:space-between"><div class="wl" style="text-align:left">Sunrise</div><div class="wl" style="text-align:right">Sunset</div></div>
-    <div class="sunbar"><div class="sun" id="s-sun">&#9728;</div></div>
-    <div class="cols" style="justify-content:space-between"><div class="ws" style="text-align:left" id="s-rise"></div><div class="ws" style="text-align:right" id="s-set"></div></div></div>
-    <div class="cols"><div><div class="wl">Daytime</div>
-        <div class="wv"><span id="s-lh"></span><span style="font-size:1.8vh"> hrs </span><span id="s-lm"></span><span style="font-size:1.8vh"> mins</span></div>
-        <div class="ws">Till <span class="orange" id="s-to"></span></div></div>
-      <div><div class="wl">Peak Sun Hours</div><div class="wv" id="s-psh"></div><div class="ws">Solar: <span class="blue" id="s-sol"></span></div></div></div>
-  </div>
-
-  <div class="rainbox">
-    <div class="wp" id="w-rain"><span class="src model" data-src="rain"></span>
-      <h3>Rainfall</h3>
-      <div class="rain-wrap">
-        <div class="rain-grid">
-          <div><div class="wl">Today</div><div class="wv" id="r-today"></div></div>
-          <div><div class="wl">Yesterday</div><div class="wv" id="r-yest"></div></div>
-          <div><div class="wl">Month</div><div class="wv" id="r-month"></div></div>
-          <div><div class="wl">Year</div><div class="wv" id="r-year"></div></div>
-        </div>
-        <div class="rain-tube"><svg viewBox="0 0 60 160" preserveAspectRatio="xMidYMid meet" id="rain-svg"></svg></div>
-      </div>
-      <div class="rain-foot"><span id="r-state"></span><span id="r-rate"></span></div>
-    </div>
-    <div class="clock"><div id="c-date"></div><div id="c-time"></div><div class="lightning" id="w-lightning" style="display:none"></div></div>
-  </div>
-
-  <div class="wp" id="w-baro"><span class="src model" data-src="baro"></span>
-    <h3>Barometer</h3>
-    <div class="cols"><div><div class="wl">Low</div><div class="ws blue" id="b-lo"></div><div class="ws" id="b-lot"></div></div>
-      <div><div class="wl">High</div><div class="ws red" id="b-hi"></div><div class="ws" id="b-hit"></div></div>
-      <div><div class="wl">Trend</div><div class="ws orange" id="b-tw"></div><div class="ws" id="b-tr"></div></div></div>
-    <div class="ws" style="text-align:center;margin-top:.5vh" id="b-out"></div>
-    <div class="baro-wrap"><svg viewBox="0 0 300 186" preserveAspectRatio="xMidYMid meet" id="baro-svg"></svg></div>
-  </div>
-  <div class="wfoot left"><span id="w-moon"></span></div>
-  <div class="wfoot right"><span id="w-place"></span></div>
+  <div class="wx-fc" id="w-days"></div>
 </div>
 
 <div class="screen" id="s-lakemap">
@@ -4438,132 +4387,110 @@ const sgn = x => (x > 0 ? '+' : x < 0 ? '-' : '±') + Math.abs(x).toFixed(1);
 const fx = (x, n = 1) => x == null ? '--' : Number(x).toFixed(n);
 const whole = x => x == null ? '--' : String(Math.round(x) || 0);   // whole degrees, never "-0"
 function polar(cx, cy, r, deg) { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
-function arc(cx, cy, r, a0, a1) {
-  const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1);
-  return `M${x0},${y0} A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1},${y1}`;
-}
-function drawWind(w) {
-  const cx = 150, cy = 105, r = 92;
-  let ticks = '';
+function drawWind(w) {   // small compass: ticks, an arrow at the direction the wind comes from, and the letters
+  let t = '';
   for (let a = 0; a < 360; a += 10) {
-    const [x0, y0] = polar(cx, cy, r - (a % 90 ? 4 : 8), a), [x1, y1] = polar(cx, cy, r, a);
-    ticks += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#7fb2e5" stroke-width="${a % 90 ? 1 : 2}"/>`;
+    const [x0, y0] = polar(50, 50, a % 90 ? 44 : 40, a), [x1, y1] = polar(50, 50, 46, a);
+    t += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#7fb2e5" stroke-width="${a % 90 ? 1 : 1.8}"/>`;
   }
-  const [px, py] = polar(cx, cy, r + 2, w.deg), [b1x, b1y] = polar(cx, cy, r - 16, w.deg - 7), [b2x, b2y] = polar(cx, cy, r - 16, w.deg + 7);
-  const parts = w.dir_words.replace('Northwest', 'North West').replace('Northeast', 'North East')
-                 .replace('Southwest', 'South West').replace('Southeast', 'South East').split(' ');
-  const words = parts.length > 1
-    ? `<tspan fill="#fff">${parts.slice(0, -1).join(' ')} </tspan><tspan fill="#c8f04a">${parts[parts.length - 1]}</tspan>`
-    : `<tspan fill="#fff">${parts[0]}</tspan>`;
-  $('wind-svg').innerHTML = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#9bc4ee" stroke-width="3"/>${ticks}
-    <polygon points="${px},${py} ${b1x},${b1y} ${b2x},${b2y}" fill="#ff8f7a"/>
-    <text x="${cx}" y="${cy - 30}" text-anchor="middle" fill="#d6e6ff" font-size="24">${w.deg}&#176;</text>
-    <text x="${cx}" y="${cy + 8}" text-anchor="middle" fill="#d6e6ff" font-size="28">${fx(w.now)} mph</text>
-    <text x="${cx}" y="${cy + 40}" text-anchor="middle" font-size="18">${words}</text>`;
+  const [px, py] = polar(50, 50, 40, w.deg), [b1x, b1y] = polar(50, 50, 30, w.deg - 10), [b2x, b2y] = polar(50, 50, 30, w.deg + 10);
+  $('wind-svg').innerHTML = `<circle cx="50" cy="50" r="46" fill="none" stroke="#7fb2e5" stroke-width="2.5"/>${t}
+    <polygon points="${px},${py} ${b1x},${b1y} ${b2x},${b2y}" fill="#ff8a5a"/>
+    <text x="50" y="58" text-anchor="middle" font-size="${(w.dir || '').length > 2 ? 19 : 24}" fill="#c8f04a">${w.dir || '--'}</text>`;
 }
-function drawRain(rate) {
-  const top = 12, bot = 150, h = bot - top, frac = Math.min(1, rate / 1.0);
-  let ticks = '';
-  for (let i = 0; i <= 10; i++) {
-    const y = bot - h * i / 10, len = i % 5 ? 6 : 10;
-    ticks += `<line x1="40" y1="${y}" x2="${40 + len}" y2="${y}" stroke="#ff8f7a" stroke-width="1.5"/>`;
+function drawSun(S, isDay) {   // the sun's path over the day; the dot is where the sun is now
+  const W = 400, H = 150, hz = H * .68, A = H * .55, x0 = .2, x1 = .8;
+  const f = x => { const v = Math.sin(Math.PI * (x - x0) / (x1 - x0)); return hz - A * v * (v < 0 ? .35 : 1); };
+  const pts = [], day = [];
+  for (let i = 0; i <= 120; i++) {
+    const x = i / 120, p = `${(x * W).toFixed(1)},${f(x).toFixed(1)}`;
+    pts.push(p); if (x >= x0 && x <= x1) day.push(p);
   }
-  $('rain-svg').innerHTML = `<rect x="22" y="${top}" width="16" height="${h}" rx="3" fill="#0b1a2e" stroke="#7fb2e5" stroke-width="1.5"/>
-    <rect x="24" y="${bot - h * frac}" width="12" height="${h * frac}" fill="#4ea4ff"/>${ticks}
-    <text x="12" y="${(top + bot) / 2}" fill="#d6e6ff" font-size="12" text-anchor="middle" transform="rotate(-90 12 ${(top + bot) / 2})">Rain Rate</text>`;
-}
-function drawBaro(b) {
-  const cx = 150, cy = 112, r = 88, a0 = -120, a1 = 120, lo = 28, hi = 31;
-  const v = Math.max(lo, Math.min(hi, b.now)), av = a0 + (a1 - a0) * (v - lo) / (hi - lo);
-  const [px, py] = polar(cx, cy, r + 9, av), [b1x, b1y] = polar(cx, cy, r + 22, av - 5), [b2x, b2y] = polar(cx, cy, r + 22, av + 5);
-  const [lx, ly] = polar(cx, cy, r, a0), [hx, hy] = polar(cx, cy, r, a1);
-  $('baro-svg').innerHTML = `<path d="${arc(cx, cy, r, a0, a1)}" fill="none" stroke="#4e7fb8" stroke-width="10" stroke-linecap="round"/>
-    <path d="${arc(cx, cy, r, a0, av)}" fill="none" stroke="#9bc4ee" stroke-width="10" stroke-linecap="round"/>
-    <polygon points="${px},${py} ${b1x},${b1y} ${b2x},${b2y}" fill="#ff8f7a"/>
-    <text x="${cx}" y="${cy - 26}" text-anchor="middle" fill="#fff" font-size="17" font-weight="700">SLP</text>
-    <text x="${cx}" y="${cy + 6}" text-anchor="middle" fill="#d6e6ff" font-size="30">${b.now.toFixed(3)}</text>
-    <text x="${cx}" y="${cy + 28}" text-anchor="middle" fill="#d6e6ff" font-size="15">inHg</text>
-    <text x="${lx}" y="${ly + 22}" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">28.0</text>
-    <text x="${hx}" y="${hy + 22}" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">31.0</text>`;
+  let sx;
+  if (isDay) sx = x0 + (x1 - x0) * (S.day_fraction || 0);
+  else { sx = x1 + (1 - x1 + x0) * (S.night_fraction || 0); if (sx > 1) sx -= 1; }
+  const sy = f(sx), lit = isDay ? day.filter(p => parseFloat(p) <= sx * W) : [];
+  const stars = [[.08,.15],[.3,.1],[.62,.08],[.9,.2],[.75,.3],[.15,.38]]
+    .map(([a, b]) => `<circle cx="${a * W}" cy="${b * H}" r="1.6" fill="#fff" opacity=".7"/>`).join('');
+  const sun = isDay
+    ? `<circle cx="${sx * W}" cy="${sy}" r="${H * .16}" fill="url(#sglow)"/><circle cx="${sx * W}" cy="${sy}" r="${H * .055}" fill="#fff6d0" stroke="#ffcf5a" stroke-width="3"/>`
+    : `<circle cx="${sx * W}" cy="${sy}" r="${H * .05}" fill="#8a94a8" stroke="#c9d2e0" stroke-width="2"/>`;
+  $('sun-svg').innerHTML = `<defs><linearGradient id="sfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb43a" stop-opacity=".55"/><stop offset="1" stop-color="#ff8a3a" stop-opacity=".05"/></linearGradient>
+    <radialGradient id="sglow"><stop offset="0" stop-color="#ffe9a0" stop-opacity=".9"/><stop offset="1" stop-color="#ffb43a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sarc" x1="0" x2="1"><stop offset="0" stop-color="#ffcf5a"/><stop offset="1" stop-color="#ff7a5a"/></linearGradient></defs>${stars}
+    <rect x="0" y="${hz}" width="${W}" height="${H - hz}" fill="#0a1626"/>
+    <polygon points="${x0 * W},${hz} ${day.join(' ')} ${x1 * W},${hz}" fill="url(#sfill)" opacity="${isDay ? 1 : .35}"/>
+    <polyline points="${pts.join(' ')}" fill="none" stroke="#5f6f86" stroke-width="2.5"/>
+    <polyline points="${day.join(' ')}" fill="none" stroke="url(#sarc)" stroke-width="3.5" opacity="${isDay ? 1 : .5}"/>
+    ${lit.length ? `<polyline points="${lit.join(' ')} ${sx * W},${sy}" fill="none" stroke="#ffe07a" stroke-width="5"/>` : ''}
+    <line x1="0" y1="${hz}" x2="${W}" y2="${hz}" stroke="#8fa8c8" stroke-width="1.5" stroke-dasharray="6 6" opacity=".6"/>
+    <line x1="${W / 2}" y1="${hz}" x2="${W / 2}" y2="${hz - A}" stroke="#8fa8c8" stroke-width="1.2" stroke-dasharray="4 5" opacity=".45"/>
+    <circle cx="${x0 * W}" cy="${hz}" r="5" fill="#ffb43a"/><circle cx="${x1 * W}" cy="${hz}" r="5" fill="#ff7a5a"/>${sun}`;
 }
 const UVCOLOR = {Low: '#5fd35f', Moderate: '#ffe600', High: '#ff9a1f', 'Very High': '#ff4b4b', Extreme: '#b46cff'};
 function renderWeather(W) {
   if (!W) return;
   const F = W.forecast, T = W.temp, Wd = W.wind, S = W.solar, R = W.rain, B = W.baro;
+  // now
   $('fc-icon').innerHTML = skyIcon(F.group, W.is_day);
   $('fc-text').textContent = F.text;
-  $('fc-wind').textContent = `${fx(F.wind, 0)} mph ${F.wind_dir}`;
-  $('fc-temp').innerHTML = `${fx(F.temp, 0)}&deg;F`;
-  $('fc-lo').innerHTML = `L: ${fx(F.low, 0)}&deg;F`; $('fc-hi').innerHTML = `H: ${fx(F.high, 0)}&deg;F`;
-  $('fc-rain').textContent = `${F.rain_chance ?? '--'}%`;
-  $('fc-rainday').textContent = `${F.low_high_day === 'Tomorrow' ? 'Tomorrow' : 'Daily'}: ${F.rain_chance_day ?? '--'}%`;
-  $('fc-for').textContent = `Forecast for ${F.for_time}`;
-
   $('t-now').innerHTML = `${whole(T.now)}&deg;`;
-  fitTemp();
-  $('t-rlo').innerHTML = `${fx(T.range_low, 0)}&deg;`; $('t-rhi').innerHTML = `${fx(T.range_high, 0)}&deg;`;
-  const span = Math.max(1, T.range_high - T.range_low);
-  $('t-dot').style.left = (Math.max(0, Math.min(1, (T.now - T.range_low) / span)) * 100) + '%';
+  $('t-feel').innerHTML = T.feels == null ? '' : `Feels like ${whole(T.feels)}&deg;`;
   $('t-lo').innerHTML = `${whole(T.low)}&deg;`; $('t-hi').innerHTML = `${whole(T.high)}&deg;`;
   $('t-lot').textContent = T.low_time; $('t-hit').textContent = T.high_time;
-  $('t-hr').innerHTML = T.per_hour == null ? '' : `${sgn(T.per_hour)}&deg; / hr`;
-  $('t-hr').className = 'wv ' + (T.per_hour < 0 ? 'blue' : 'red');
-  $('t-24').innerHTML = T.per_24h == null ? '' : `${sgn(T.per_24h)}&deg; / 24hr`;
-  $('t-24').className = T.per_24h < 0 ? 'blue' : 'red';
-  $('t-feel').innerHTML = `${whole(T.feels)}&deg;`; $('t-hum').textContent = `${T.humidity}%`; $('t-dew').innerHTML = `${whole(T.dew)}&deg;`;
-
+  const span = Math.max(1, (T.high ?? 0) - (T.low ?? 0));
+  $('t-dot').style.left = (Math.max(0, Math.min(1, ((T.now ?? 0) - (T.low ?? 0)) / span)) * 100) + '%';
+  $('t-hr').innerHTML = T.per_hour == null ? '' : `${sgn(T.per_hour)}&deg;/hr`;
+  $('t-hum').textContent = T.humidity == null ? '--' : `${T.humidity}%`;
+  $('t-dew').innerHTML = `${whole(T.dew)}&deg;`;
+  $('s-uv').textContent = S.uv == null ? '--' : Math.round(S.uv);
+  $('s-uvl').textContent = S.uv_level; $('s-uvl').style.background = UVCOLOR[S.uv_level] || '#ffe600';
+  fitTemp();
+  // wind
   drawWind(Wd);
-  $('w-avg').textContent = `${fx(Wd.avg)} mph`; $('w-max').textContent = `${fx(Wd.max_gust)} mph`;
-  $('w-l').textContent = fx(Wd.avg); $('w-r').textContent = fx(Wd.gust);
-  $('w-bf').textContent = Wd.beaufort; $('w-dir').textContent = Wd.dir;
-
-  $('s-rad').innerHTML = `${S.radiation} W/m&sup2;`;
-  $('s-uv').textContent = fx(S.uv); $('s-uvl').textContent = S.uv_level;
-  $('s-uvl').style.background = UVCOLOR[S.uv_level] || '#ffe600';
-  $('s-rise').textContent = S.sunrise; $('s-set').textContent = S.sunset;
-  const sun = $('s-sun');
-  sun.style.display = W.is_day ? '' : 'none';
-  sun.style.left = (6 + 88 * S.day_fraction) + '%';
-  $('s-lh').textContent = S.left_hrs; $('s-lm').textContent = S.left_mins; $('s-to').textContent = S.left_to;
-  $('s-psh').textContent = fx(S.sun_hours, 2); $('s-sol').textContent = S.solar;
-
-  $('r-today').textContent = `${fx(R.today, 2)}"`; $('r-yest').textContent = `${fx(R.yesterday, 2)}"`;
-  $('r-month').textContent = `${fx(R.month, 2)}"`; $('r-year').textContent = `${fx(R.year, 1)}"`;
-  $('r-state').textContent = R.raining ? 'Currently Raining' : 'Currently Dry';
-  $('r-rate').textContent = `${R.rate ? fx(R.rate, 2) : 0} in/hr`;
-  drawRain(R.rate || 0);
-
-  $('b-lo').textContent = fx(B.low, 3); $('b-lot').textContent = B.low_time;
-  $('b-hi').textContent = fx(B.high, 3); $('b-hit').textContent = B.high_time;
-  $('b-tw').textContent = B.trend_word; $('b-tr').textContent = `${fx(B.trend, 3)} inHg/hr`;
-  $('b-out').textContent = B.outlook;
-  drawBaro(B);
-  // where the numbers came from
-  const srcs = W.sources || {};
-  document.querySelectorAll('.src[data-src]').forEach(el => {
-    const v = el.dataset.src === 'forecast' ? 'model' : (srcs[el.dataset.src] || 'model');
-    el.className = 'src ' + v;
-    el.textContent = v === 'station' ? 'Station' : 'Open-Meteo';
-  });
-  const st = W.station || {};
+  $('w-now').textContent = fx(Wd.now);
+  $('w-sub').innerHTML = `Gust ${fx(Wd.gust)} &middot; Max today <span class="orange">${fx(Wd.max_gust)}</span>`;
+  // rain + pressure + lightning
+  $('r-today').textContent = `${fx(R.today, 2)}"`;
+  $('r-sub').innerHTML = `Month ${fx(R.month, 2)}" &middot; Year ${fx(R.year, 1)}"`;
+  $('b-now').textContent = fx(B.now, 2); $('b-tw').textContent = B.trend_word || '';
+  $('b-out').innerHTML = B.outlook ? '&middot; ' + B.outlook : '';
+  const L = W.lightning;
+  if (L && L.count) {
+    $('r-state').innerHTML = `<span class="lightning">&#9889; ${L.count} strike${L.count === 1 ? '' : 's'} today` +
+      (L.miles != null ? ` &middot; last ${L.miles} mi` : '') + '</span>';
+  } else $('r-state').innerHTML = R.raining ? `<span class="blue">Raining ${fx(R.rate, 2)} in/hr</span>` : 'Currently dry';
+  // sun
+  const hm = t => (t || '').split(' ');
+  const [rt, rm] = hm(S.sunrise), [st, sm] = hm(S.sunset);
+  $('s-rise').textContent = rt || '--'; $('s-risem').textContent = rm || '';
+  $('s-set').textContent = st || '--'; $('s-setm').textContent = sm || '';
+  $('s-tag').textContent = S.left_to ? `${S.left_to} in ${S.left_hrs}h ${S.left_mins}m` : '';
+  $('s-tag').className = 'tag' + (S.left_to === 'Sunrise' ? ' night' : '');
+  $('s-len').textContent = S.noon ? `${S.day_hrs}h ${S.day_mins}m` : '';
+  $('s-noon').textContent = S.noon ? `Noon ${S.noon.replace(/ [AP]M$/, '')}` : '';
+  drawSun(S, W.is_day);
+  // next 5 days (always Open-Meteo)
+  const D = W.days || [];
+  $('w-days').innerHTML = D.length ? D.map(d => `<div class="wx-day"><div class="d">${d.day}</div>
+      <svg viewBox="0 0 100 100">${skyIcon(d.group, true)}</svg>
+      <div class="t"><span class="red">${whole(d.high)}&deg;</span> <span class="blue">${whole(d.low)}&deg;</span></div>
+      <div class="r"><span class="blue">&#128167;${d.rain_chance ?? '--'}%</span><span>${d.wind == null ? '' : d.wind + ' ' + d.wind_dir}</span></div></div>`).join('')
+    : '<div class="wx-fcnone">Forecast not available right now</div>';
+  // where the readings come from
+  const st2 = W.station || {};
   const age = m => m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} days`;
   let txt, cls;
-  const brand = st.brand && st.brand !== 'Station' ? st.brand + ' station' : 'Weather station';
-  if (st.fresh) { txt = `${brand} &middot; live`; cls = 'ok'; }
-  else if (st.seen) { txt = `${brand} offline ${age(st.age_min || 0)} &middot; using Open-Meteo`; cls = 'warn'; }
+  const brand = st2.brand && st2.brand !== 'Station' ? st2.brand : 'Weather station';
+  if (st2.fresh) { txt = `${brand} live`; cls = 'ok'; }
+  else if (st2.seen) { txt = `${brand} offline ${age(st2.age_min || 0)} &middot; Open-Meteo`; cls = 'warn'; }
   else { txt = 'Open-Meteo estimates'; cls = 'info'; }
   $('w-place').innerHTML = `<i class="dot ${cls}"></i>${txt} &middot; ${W.place}`;
-  const L = W.lightning, lt = $('w-lightning');
-  if (L) {
-    lt.style.display = '';
-    lt.innerHTML = L.count ? `&#9889; ${L.count} strike${L.count === 1 ? '' : 's'} today` +
-      (L.miles != null ? ` &middot; last ${L.miles} mi` : '') + (L.time ? ` at ${L.time}` : '') : '&#9889; No lightning today';
-  } else lt.style.display = 'none';
 }
 function tickClock() {
   const d = new Date();
-  $('c-date').textContent = d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'}) + ' ' + d.getFullYear();
-  $('c-time').textContent = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit', second:'2-digit'});
+  $('c-date').textContent = d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'});
+  $('c-time').textContent = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
   $('w-moon').innerHTML = moonPhase(d);
 }
 tickClock();
@@ -5251,13 +5178,12 @@ function tDraw() {
   $('t-svg').innerHTML = svg;
 }
 
-function fitTemp() {   // shrink the outdoor number until it and the lake readout fit inside the box
-  const el = $('t-now'), row = el && el.parentNode, lake = row && row.querySelector('.tlake');
+function fitTemp() {   // shrink the outdoor number until the icon, number and words fit in the box
+  const el = $('t-now'), row = el && el.parentNode;
   if (!row || !row.clientWidth) return;
   el.style.fontSize = '';
   let fs = parseFloat(getComputedStyle(el).fontSize);
-  const avail = () => row.clientWidth - lake.offsetWidth - parseFloat(getComputedStyle(row).columnGap || 0) - 8;
-  while (el.scrollWidth > avail() && fs > 30) { fs *= 0.95; el.style.fontSize = fs + 'px'; }
+  while (row.scrollWidth > row.clientWidth + 1 && fs > 30) { fs *= 0.95; el.style.fontSize = fs + 'px'; }
 }
 window.addEventListener('resize', fitTemp);
 function tDownUpdate() {   // "more below" button for the scrolling list
