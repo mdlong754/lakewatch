@@ -3903,6 +3903,9 @@ PAGE = r"""<!doctype html>
   .mr { display:flex; justify-content:space-between; align-items:baseline; padding:1.15vh 0; border-bottom:.15vh solid #22405f; font-size:3.2vh; }
   .mr:last-of-type { border-bottom:0; }
   .mr span { color:var(--muted); font-size:2.7vh; } .mr b { font-weight:700; text-align:right; }
+  .mmoon b { display:flex; align-items:center; gap:.8vw; } .mmoon b .mi { width:3.6vh; height:3.6vh; }
+  .mmoon b small { color:var(--muted); font-size:2.4vh; font-weight:600; } #m-moonrs { white-space:nowrap; font-size:2.9vh; }
+  #m-moonup.up { color:#ffe9a6; } #m-moonup.down { color:var(--muted); }
   .mraw { margin-top:auto; padding-top:1vh; font-family:'DejaVu Sans Mono',monospace; font-size:1.75vh; color:var(--muted); line-height:1.45; }
   .tafrow { display:grid; grid-template-columns:9vh 1fr; gap:1.2vw; align-items:center; padding:1.05vh 0; border-bottom:.15vh solid #22405f; }
   .tafrow:last-child { border-bottom:0; }
@@ -4131,6 +4134,8 @@ PAGE = r"""<!doctype html>
       <div class="mr"><span>Temp / Dew point</span><b id="m-td">--</b></div>
       <div class="mr"><span>Field elevation</span><b id="m-elev">--</b></div>
       <div class="mr"><span>Density altitude</span><b id="m-da">--</b></div>
+      <div class="mr mmoon"><span>Moon illumination</span><b id="m-moon">--</b></div>
+      <div class="mr mmoon"><span id="m-moonup">Moon</span><b id="m-moonrs">--</b></div>
       <div class="mraw" id="m-raw"></div>
     </div>
     <div class="mcard"><h3>TAF FORECAST<span id="m-tafname"></span></h3><div id="m-taf"><div class="tnone">Forecast loading&hellip;</div></div></div>
@@ -4549,21 +4554,57 @@ function moonIcon(p) {   // drawn moon for cycle position p (0 new, .25 first qu
     <g clip-path="url(#${id}c)"><circle cx="50" cy="50" r="48" fill="url(#${id}g)"/>${craters}</g>
     <circle cx="50" cy="50" r="48" fill="none" stroke="#5a6478" stroke-width="1.5"/></svg>`;
 }
-function renderMoon(now) {
+function moonPhase(now) {   // phase today: {age (days), pos (0-1 in cycle), lit (%), name, next (next 4 phase changes)}
   const k0 = Math.floor((now.getFullYear() + now.getMonth() / 12 - 2000) * 12.3685) - 2, ev = [];
   for (let k = k0; k < k0 + 5; k++) for (let q = 0; q < 4; q++) ev.push(moonEvent(k + q / 4));
   ev.sort((a, b) => a.when - b.when);
   const past = ev.filter(e => e.when <= now), next = ev.filter(e => e.when > now).slice(0, 4);
   const lastNew = past.filter(e => e.q === 0).pop(), prev = past[past.length - 1];
-  const age = lastNew ? (now - lastNew.when) / 864e5 : 0;
-  const lit = Math.round((1 - Math.cos(2 * Math.PI * age / 29.530588853)) / 2 * 100);
+  const age = lastNew ? (now - lastNew.when) / 864e5 : 0, pos = age / 29.530588853;
+  const lit = Math.round((1 - Math.cos(2 * Math.PI * pos)) / 2 * 100);
   // name: the phase itself within a day of it, otherwise waxing/waning crescent/gibbous
   const near = [prev, next[0]].find(e => e && Math.abs(e.when - now) < 864e5);
   const between = ['Waxing Crescent', 'Waxing Gibbous', 'Waning Gibbous', 'Waning Crescent'];
-  const name = near ? MOON_NAMES[near.q] : between[prev ? prev.q : 0];
-  const fmt = d => d.toLocaleDateString([], {month:'short', day:'numeric'});
-  $('w-moon').innerHTML = `<div class="cur"><span class="e">${moonIcon(age / 29.530588853)}</span> <b>${name}</b><small>${lit}% lit</small></div>` +
-    next.map(e => `<div class="nx"><div class="e">${moonIcon(e.q / 4)}</div><div class="n">${MOON_NAMES[e.q]}</div><div class="d">${fmt(e.when)}</div></div>`).join('');
+  return {age, pos, lit, next, name: near ? MOON_NAMES[near.q] : between[prev ? prev.q : 0]};
+}
+function renderMoon(now) {
+  const P = moonPhase(now), fmt = d => d.toLocaleDateString([], {month:'short', day:'numeric'});
+  $('w-moon').innerHTML = `<div class="cur"><span class="e">${moonIcon(P.pos)}</span> <b>${P.name}</b><small>${P.lit}% lit</small></div>` +
+    P.next.map(e => `<div class="nx"><div class="e">${moonIcon(e.q / 4)}</div><div class="n">${MOON_NAMES[e.q]}</div><div class="d">${fmt(e.when)}</div></div>`).join('');
+  renderMetarMoon(now, P);
+}
+// Moon height above the horizon at the house (low-precision lunar position, as in the suncalc library;
+// good to a few minutes for rise and set times).
+const MOON_LAT = __RLAT__, MOON_LON = __RLON__;
+function moonAlt(t) {   // degrees above the horizon at time t (ms)
+  const r = Math.PI / 180, d = t / 864e5 - 10957.5, e = r * 23.4397;
+  const L = r * (218.316 + 13.176396 * d), M = r * (134.963 + 13.064993 * d), F = r * (93.272 + 13.22935 * d);
+  const l = L + r * 6.289 * Math.sin(M), b = r * 5.128 * Math.sin(F);
+  const ra = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+  const dec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+  const H = r * (280.16 + 360.9856235 * d) + r * MOON_LON - ra, phi = r * MOON_LAT;
+  return Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H)) / r;
+}
+function moonRiseSet(now) {   // {up: is it up now, rise, set: the next rise and set within 36 hours}
+  const H0 = 0.133, step = 6e5, t0 = now.getTime(), out = {up: moonAlt(t0) > H0, rise: null, set: null};
+  let a0 = moonAlt(t0) - H0;
+  for (let t = t0 + step; t <= t0 + 36 * 36e5 && !(out.rise && out.set); t += step) {
+    const a1 = moonAlt(t) - H0;
+    if (a0 <= 0 && a1 > 0 && !out.rise) out.rise = new Date(t - step * a1 / (a1 - a0));
+    if (a0 > 0 && a1 <= 0 && !out.set) out.set = new Date(t - step * a1 / (a1 - a0));
+    a0 = a1;
+  }
+  return out;
+}
+function renderMetarMoon(now, P) {   // METAR screen: % lit, and whether the moon is up for night flying
+  if (!$('m-moon')) return;
+  const S = moonRiseSet(now), wax = P.pos < .5 ? 'waxing' : 'waning';
+  const tm = d => d ? d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : '--';
+  $('m-moon').innerHTML = `${moonIcon(P.pos)}${P.lit}% <small>${P.lit >= 99 || P.lit <= 1 ? P.name.toLowerCase() : wax}</small>`;
+  const first = S.up ? ['Sets', S.set] : ['Rises', S.rise], second = S.up ? ['rises', S.rise] : ['sets', S.set];
+  $('m-moonup').className = S.up ? 'up' : 'down';
+  $('m-moonup').textContent = S.up ? 'Moon up now' : 'Moon down';
+  $('m-moonrs').innerHTML = `${first[0]} ${tm(first[1])} &middot; ${second[0]} ${tm(second[1])}`;
 }
 tickClock();
 setInterval(tickClock, 1000);
