@@ -3712,7 +3712,9 @@ PAGE = r"""<!doctype html>
   .wx-tile .v { font-size:5.4vh; color:#fff; white-space:nowrap; } .wx-tile .v small { font-size:2.6vh; color:#d6e6ff; margin-left:.3vw; }
   .wx-tile .s { font-size:2.3vh; color:#d6e6ff; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .wx-wind { position:relative; } .wx-wind h4 { position:absolute; top:1.4vh; left:1vw; }
-  .wx-wind .wrap { flex:1; min-height:0; margin:-.6vh 0 .4vh; }
+  .wx-wind .wrap { position:absolute; inset:.6vh 0; }
+  .wx-wind .corner { position:absolute; bottom:1vh; font-size:2.1vh; color:#8fa8c8; line-height:1.1; }
+  .wx-wind .corner b { display:block; font-size:3.4vh; font-weight:400; color:#fff; }
   #wind-svg { width:100%; height:100%; display:block; }
   .lightning { color:#ffd23a; }
   .wx-sun { background:linear-gradient(180deg,#0b0f1c,#141a2c 70%,#1b1a24); border-color:#3a3550; }
@@ -4061,7 +4063,8 @@ PAGE = r"""<!doctype html>
   <div class="wx-tiles">
     <div class="wx-tile wx-wind"><h4>Wind</h4>
       <div class="wrap"><svg id="wind-svg" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet"></svg></div>
-      <div class="s" id="w-sub" style="text-align:center"></div></div>
+      <div class="corner" style="left:1vw">Gust<b id="w-gust">--</b></div>
+      <div class="corner" style="right:1vw;text-align:right">Max<b class="orange" id="w-max">--</b></div></div>
     <div class="wx-tile"><h4>Rain</h4><div class="v"><span id="r-today">--</span><small>today</small></div>
       <div><div class="s" id="r-sub"></div><div class="s" id="r-state"></div></div></div>
     <div class="wx-tile"><h4>Pressure</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
@@ -4397,17 +4400,14 @@ function drawWind(w) {   // big compass: letters round the dial, an arrow where 
     const [x0, y0] = polar(C, C, R - (long ? 10 : mid ? 6 : 3), a), [x1, y1] = polar(C, C, R, a);
     t += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#7fb2e5" stroke-width="${long ? 2.2 : 1}" opacity="${long || mid ? 1 : .6}"/>`;
   }
-  const NAMES = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-  NAMES.forEach((n, i) => {
-    const a = i * 22.5, main = i % 4 === 0, inter = i % 2 === 0, [x, y] = polar(C, C, main ? 68 : inter ? 69 : 71, a);
-    const on = n === w.dir;
-    t += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${main ? 18 : inter ? 13 : 10}"
-      font-weight="${main || on ? 700 : 400}" fill="${on ? '#c8f04a' : main ? '#fff' : inter ? '#b8cce4' : '#7f95b2'}">${n}</text>`;
+  ['N', 'E', 'S', 'W'].forEach((n, i) => {
+    const [x, y] = polar(C, C, 70, i * 90);
+    t += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="20" font-weight="700" fill="#fff">${n}</text>`;
   });
   const [px, py] = polar(C, C, R - 13, w.deg), [b1x, b1y] = polar(C, C, R + 2, w.deg - 7), [b2x, b2y] = polar(C, C, R + 2, w.deg + 7);
   $('wind-svg').innerHTML = `<circle cx="${C}" cy="${C}" r="${R}" fill="#06111e" stroke="#7fb2e5" stroke-width="2.5"/>${t}
     <polygon points="${px},${py} ${b1x},${b1y} ${b2x},${b2y}" fill="#ff8a5a"/>
-    <text x="${C}" y="${C - 22}" text-anchor="middle" font-size="15" font-weight="700" fill="#c8f04a">${w.dir || '--'} ${w.deg != null ? w.deg + '&#176;' : ''}</text>
+    <text x="${C}" y="${C - 22}" text-anchor="middle" font-size="17" font-weight="700" fill="#c8f04a">${w.dir || '--'} ${w.deg != null ? w.deg + '&#176;' : ''}</text>
     <text x="${C}" y="${C + 14}" text-anchor="middle" font-size="38" fill="#fff">${fx(w.now)}</text>
     <text x="${C}" y="${C + 32}" text-anchor="middle" font-size="13" fill="#d6e6ff">mph</text>`;
 }
@@ -4461,7 +4461,7 @@ function renderWeather(W) {
   fitTemp();
   // wind
   drawWind(Wd);
-  $('w-sub').innerHTML = `Gust ${fx(Wd.gust)} &middot; Max today <span class="orange">${fx(Wd.max_gust)}</span>`;
+  $('w-gust').textContent = fx(Wd.gust); $('w-max').textContent = fx(Wd.max_gust);
   // rain + pressure + lightning
   $('r-today').textContent = `${fx(R.today, 2)}"`;
   $('r-sub').innerHTML = `Month ${fx(R.month, 2)}" &middot; Year ${fx(R.year, 1)}"`;
