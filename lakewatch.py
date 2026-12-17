@@ -3705,7 +3705,7 @@ PAGE = r"""<!doctype html>
   #t-lake { color:#7fb2e5; } #t-lake.stale { color:#5f7f9c; } #t-lakec { font-size:1.8vh; color:#8fa8c8; white-space:nowrap; }
   .uvbadge { display:inline-block; font-size:2.2vh; font-weight:700; color:#000; padding:0 .5vw; border-radius:.5vh;
              vertical-align:middle; margin-left:.4vw; }
-  .wx-tiles { min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:1.4vh .9vw; }
+  .wx-tiles { min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:minmax(0,3fr) minmax(0,2fr); gap:1.4vh .9vw; }
   .wx-tile { min-height:0; min-width:0; overflow:hidden; border:.25vh solid #2c4f74; border-radius:1vh; padding:1.4vh 1vw;
              display:flex; flex-direction:column; justify-content:space-between; }
   .wx-tile h4 { font-size:2.2vh; color:#8fa8c8; letter-spacing:.12em; text-transform:uppercase; font-weight:700; }
@@ -4065,15 +4065,15 @@ PAGE = r"""<!doctype html>
       <div class="wrap"><svg id="wind-svg" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet"></svg></div>
       <div class="corner" style="left:1vw">Gust<b id="w-gust">--</b></div>
       <div class="corner" style="right:1vw;text-align:right">Max<b class="orange" id="w-max">--</b></div></div>
-    <div class="wx-tile"><h4>Rain</h4><div class="v"><span id="r-today">--</span><small>today</small></div>
-      <div><div class="s" id="r-sub"></div><div class="s" id="r-state"></div></div></div>
-    <div class="wx-tile"><h4>Pressure</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
-      <div class="s"><span class="orange" id="b-tw"></span> <span id="b-out"></span></div></div>
     <div class="wx-tile wx-sun"><div class="head"><h4>Sun</h4><span class="tag" id="s-tag"></span></div>
       <div style="flex:1;min-height:0;margin:.6vh -.4vw"><svg id="sun-svg" viewBox="0 0 400 150" preserveAspectRatio="xMidYMid meet"></svg></div>
       <div class="srow"><div><span id="s-rise">--</span><em id="s-risem"></em><small><span style="color:#ffb43a">&#9650;</span> Sunrise</small></div>
         <div class="mid"><span id="s-len"></span><small id="s-noon"></small></div>
         <div style="text-align:right"><span id="s-set">--</span><em id="s-setm"></em><small>Sunset <span style="color:#ff7a5a">&#9660;</span></small></div></div></div>
+    <div class="wx-tile"><h4>Rain</h4><div class="v"><span id="r-today">--</span><small>today</small></div>
+      <div><div class="s" id="r-sub"></div><div class="s" id="r-state"></div></div></div>
+    <div class="wx-tile"><h4>Pressure</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
+      <div class="s"><span class="orange" id="b-tw"></span> <span id="b-out"></span></div></div>
   </div>
   <div class="wx-fc" id="w-days"></div>
 </div>
