@@ -3704,6 +3704,8 @@ PAGE = r"""<!doctype html>
   .wx-moon { display:flex; align-items:center; border-top:.2vh solid #1f4466; padding-top:1.4vh; color:#d6e6ff; white-space:nowrap; }
   .wx-moon .cur { font-size:2.6vh; margin-right:1.2vw; } .wx-moon .cur b { color:#fff; } .wx-moon .cur .e { font-size:4vh; vertical-align:middle; }
   .wx-moon .cur small { display:block; font-size:1.9vh; color:#8fa8c8; margin-left:4.8vh; }
+  .wx-moon .mi { display:inline-block; vertical-align:middle; }
+  .wx-moon .cur .mi { width:4.6vh; height:4.6vh; } .wx-moon .nx .mi { width:3.4vh; height:3.4vh; }
   .wx-moon .nx { flex:1; text-align:center; border-left:.2vh solid #1f4466; }
   .wx-moon .nx .e { font-size:3vh; } .wx-moon .nx .n { font-size:1.7vh; color:#8fa8c8; } .wx-moon .nx .d { font-size:2.3vh; color:#fff; }
   .wx-four .l { font-size:2.3vh; color:#8fa8c8; } .wx-four .v { font-size:4.4vh; color:#fff; margin-top:.3vh; white-space:nowrap; }
@@ -4514,7 +4516,6 @@ function tickClock() {
 // Moon phases: dates of new, first quarter, full and last quarter moons from Meeus,
 // "Astronomical Algorithms" ch. 49 (main correction terms; good to a few minutes).
 const MOON_NAMES = ['New Moon', 'First Quarter', 'Full Moon', 'Last Quarter'];
-const MOON_EMOJI = ['&#127761;', '&#127763;', '&#127765;', '&#127767;'];
 function moonEvent(k) {     // k = lunation number + 0, .25, .5 or .75; returns a Date
   const r = Math.PI / 180, T = k / 1236.85, E = 1 - 0.002516 * T, q = Math.round((k - Math.floor(k)) * 4) % 4;
   const M = (2.5534 + 29.1053567 * k) * r, Mp = (201.5643 + 385.81693528 * k) * r, F = (160.7108 + 390.67050284 * k) * r;
@@ -4532,6 +4533,22 @@ function moonEvent(k) {     // k = lunation number + 0, .25, .5 or .75; returns 
   }
   return {q, when: new Date((jde + c - 2440587.5) * 864e5)};
 }
+let moonN = 0;
+function moonIcon(p) {   // drawn moon for cycle position p (0 new, .25 first quarter, .5 full, .75 last quarter)
+  const id = 'mn' + (++moonN), k = Math.cos(2 * Math.PI * p), rx = Math.abs(k) * 48;
+  const wax = p < .5, gib = k < 0;
+  const lit = wax ? `M50,2 A48,48 0 0 1 50,98 A${rx},48 0 0 ${gib ? 1 : 0} 50,2Z`
+                  : `M50,2 A48,48 0 0 0 50,98 A${rx},48 0 0 ${gib ? 0 : 1} 50,2Z`;
+  const craters = [[34,36,16,12,-20],[60,30,11,8,15],[58,60,15,11,30],[30,66,9,7,0],[74,48,7,9,0],[46,82,8,5,10],[44,50,5,4,0]]   // dark "seas"
+    .map(([x, y, a, b, r]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" transform="rotate(${r} ${x} ${y})" fill="#a99d78" opacity=".38"/>`).join('');
+  return `<svg class="mi" viewBox="0 0 100 100"><defs>
+    <radialGradient id="${id}g" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fbf6e2"/><stop offset=".7" stop-color="#e4dab4"/><stop offset="1" stop-color="#c7bb92"/></radialGradient>
+    <clipPath id="${id}c"><path d="${lit}"/></clipPath></defs>
+    <circle cx="50" cy="50" r="48" fill="#262c38"/>
+    <g opacity=".35">${craters}</g>
+    <g clip-path="url(#${id}c)"><circle cx="50" cy="50" r="48" fill="url(#${id}g)"/>${craters}</g>
+    <circle cx="50" cy="50" r="48" fill="none" stroke="#5a6478" stroke-width="1.5"/></svg>`;
+}
 function renderMoon(now) {
   const k0 = Math.floor((now.getFullYear() + now.getMonth() / 12 - 2000) * 12.3685) - 2, ev = [];
   for (let k = k0; k < k0 + 5; k++) for (let q = 0; q < 4; q++) ev.push(moonEvent(k + q / 4));
@@ -4545,8 +4562,8 @@ function renderMoon(now) {
   const between = ['Waxing Crescent', 'Waxing Gibbous', 'Waning Gibbous', 'Waning Crescent'];
   const name = near ? MOON_NAMES[near.q] : between[prev ? prev.q : 0];
   const fmt = d => d.toLocaleDateString([], {month:'short', day:'numeric'});
-  $('w-moon').innerHTML = `<div class="cur"><span class="e">&#${0x1F311 + Math.floor(age / 29.530588853 * 8 + 0.5) % 8};</span> <b>${name}</b><small>${lit}% lit</small></div>` +
-    next.map(e => `<div class="nx"><div class="e">${MOON_EMOJI[e.q]}</div><div class="n">${MOON_NAMES[e.q]}</div><div class="d">${fmt(e.when)}</div></div>`).join('');
+  $('w-moon').innerHTML = `<div class="cur"><span class="e">${moonIcon(age / 29.530588853)}</span> <b>${name}</b><small>${lit}% lit</small></div>` +
+    next.map(e => `<div class="nx"><div class="e">${moonIcon(e.q / 4)}</div><div class="n">${MOON_NAMES[e.q]}</div><div class="d">${fmt(e.when)}</div></div>`).join('');
 }
 tickClock();
 setInterval(tickClock, 1000);
