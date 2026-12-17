@@ -3693,6 +3693,7 @@ PAGE = r"""<!doctype html>
   .wx-hero { display:flex; align-items:center; gap:1.4vw; min-width:0; }
   .wx-hero svg { width:17vh; height:17vh; flex:none; }
   #t-now { font-size:19vh; font-weight:300; color:#6bf08f; line-height:.9; letter-spacing:-.02em; white-space:nowrap; }
+  #t-now .deg { font-size:.5em; vertical-align:.75em; margin-left:.02em; }
   .wx-cond { font-size:3.2vh; color:#fff; line-height:1.3; flex:none; width:14vw; } .wx-cond div { font-size:2.6vh; color:#d6e6ff; margin-top:.8vh; }
   .wx-lh { display:flex; align-items:center; gap:1vw; font-size:3vh; font-weight:700; }
   .wx-lh small { display:block; font-size:1.9vh; font-weight:400; color:#d6e6ff; text-align:center; }
@@ -4460,7 +4461,7 @@ function renderWeather(W) {
   // now
   $('fc-icon').innerHTML = skyIcon(F.group, W.is_day);
   $('fc-text').textContent = F.text;
-  $('t-now').innerHTML = `${whole(T.now)}&deg;`;
+  $('t-now').innerHTML = `${whole(T.now)}<span class="deg">&deg;</span>`;
   $('t-feel').innerHTML = T.feels == null ? '' : `Feels like ${whole(T.feels)}&deg;`;
   $('t-lo').innerHTML = `${whole(T.low)}&deg;`; $('t-hi').innerHTML = `${whole(T.high)}&deg;`;
   $('t-lot').textContent = T.low_time; $('t-hit').textContent = T.high_time;
