@@ -3711,7 +3711,9 @@ PAGE = r"""<!doctype html>
   .wx-tile h4 { font-size:2.2vh; color:#8fa8c8; letter-spacing:.12em; text-transform:uppercase; font-weight:700; }
   .wx-tile .v { font-size:5.4vh; color:#fff; white-space:nowrap; } .wx-tile .v small { font-size:2.6vh; color:#d6e6ff; margin-left:.3vw; }
   .wx-tile .s { font-size:2.3vh; color:#d6e6ff; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #wind-svg { width:11vh; height:11vh; flex:none; }
+  .wx-wind { position:relative; } .wx-wind h4 { position:absolute; top:1.4vh; left:1vw; }
+  .wx-wind .wrap { flex:1; min-height:0; margin:-.6vh 0 .4vh; }
+  #wind-svg { width:100%; height:100%; display:block; }
   .lightning { color:#ffd23a; }
   .wx-sun { background:linear-gradient(180deg,#0b0f1c,#141a2c 70%,#1b1a24); border-color:#3a3550; }
   .wx-sun .head { display:flex; justify-content:space-between; align-items:center; }
@@ -4057,9 +4059,9 @@ PAGE = r"""<!doctype html>
       <div><div class="l">UV</div><div class="v"><span id="s-uv">--</span><span class="uvbadge" id="s-uvl"></span></div></div></div>
   </div>
   <div class="wx-tiles">
-    <div class="wx-tile"><h4>Wind</h4>
-      <div style="display:flex;align-items:center;gap:1vw"><svg id="wind-svg" viewBox="0 0 100 100"></svg><div class="v"><span id="w-now">--</span><small>mph</small></div></div>
-      <div class="s" id="w-sub"></div></div>
+    <div class="wx-tile wx-wind"><h4>Wind</h4>
+      <div class="wrap"><svg id="wind-svg" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div class="s" id="w-sub" style="text-align:center"></div></div>
     <div class="wx-tile"><h4>Rain</h4><div class="v"><span id="r-today">--</span><small>today</small></div>
       <div><div class="s" id="r-sub"></div><div class="s" id="r-state"></div></div></div>
     <div class="wx-tile"><h4>Pressure</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
@@ -4387,16 +4389,27 @@ const sgn = x => (x > 0 ? '+' : x < 0 ? '-' : '±') + Math.abs(x).toFixed(1);
 const fx = (x, n = 1) => x == null ? '--' : Number(x).toFixed(n);
 const whole = x => x == null ? '--' : String(Math.round(x) || 0);   // whole degrees, never "-0"
 function polar(cx, cy, r, deg) { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
-function drawWind(w) {   // small compass: ticks, an arrow at the direction the wind comes from, and the letters
+function drawWind(w) {   // big compass: letters round the dial, an arrow where the wind comes from, speed in the middle
+  const C = 100, R = 92;
   let t = '';
-  for (let a = 0; a < 360; a += 10) {
-    const [x0, y0] = polar(50, 50, a % 90 ? 44 : 40, a), [x1, y1] = polar(50, 50, 46, a);
-    t += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#7fb2e5" stroke-width="${a % 90 ? 1 : 1.8}"/>`;
+  for (let a = 0; a < 360; a += 5) {
+    const long = a % 45 === 0, mid = a % 15 === 0;
+    const [x0, y0] = polar(C, C, R - (long ? 10 : mid ? 6 : 3), a), [x1, y1] = polar(C, C, R, a);
+    t += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#7fb2e5" stroke-width="${long ? 2.2 : 1}" opacity="${long || mid ? 1 : .6}"/>`;
   }
-  const [px, py] = polar(50, 50, 40, w.deg), [b1x, b1y] = polar(50, 50, 30, w.deg - 10), [b2x, b2y] = polar(50, 50, 30, w.deg + 10);
-  $('wind-svg').innerHTML = `<circle cx="50" cy="50" r="46" fill="none" stroke="#7fb2e5" stroke-width="2.5"/>${t}
+  const NAMES = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  NAMES.forEach((n, i) => {
+    const a = i * 22.5, main = i % 4 === 0, inter = i % 2 === 0, [x, y] = polar(C, C, main ? 68 : inter ? 69 : 71, a);
+    const on = n === w.dir;
+    t += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${main ? 18 : inter ? 13 : 10}"
+      font-weight="${main || on ? 700 : 400}" fill="${on ? '#c8f04a' : main ? '#fff' : inter ? '#b8cce4' : '#7f95b2'}">${n}</text>`;
+  });
+  const [px, py] = polar(C, C, R - 13, w.deg), [b1x, b1y] = polar(C, C, R + 2, w.deg - 7), [b2x, b2y] = polar(C, C, R + 2, w.deg + 7);
+  $('wind-svg').innerHTML = `<circle cx="${C}" cy="${C}" r="${R}" fill="#06111e" stroke="#7fb2e5" stroke-width="2.5"/>${t}
     <polygon points="${px},${py} ${b1x},${b1y} ${b2x},${b2y}" fill="#ff8a5a"/>
-    <text x="50" y="58" text-anchor="middle" font-size="${(w.dir || '').length > 2 ? 19 : 24}" fill="#c8f04a">${w.dir || '--'}</text>`;
+    <text x="${C}" y="${C - 22}" text-anchor="middle" font-size="15" font-weight="700" fill="#c8f04a">${w.dir || '--'} ${w.deg != null ? w.deg + '&#176;' : ''}</text>
+    <text x="${C}" y="${C + 14}" text-anchor="middle" font-size="38" fill="#fff">${fx(w.now)}</text>
+    <text x="${C}" y="${C + 32}" text-anchor="middle" font-size="13" fill="#d6e6ff">mph</text>`;
 }
 function drawSun(S, isDay) {   // the sun's path over the day; the dot is where the sun is now
   const W = 400, H = 150, hz = H * .68, A = H * .55, x0 = .2, x1 = .8;
@@ -4448,7 +4461,6 @@ function renderWeather(W) {
   fitTemp();
   // wind
   drawWind(Wd);
-  $('w-now').textContent = fx(Wd.now);
   $('w-sub').innerHTML = `Gust ${fx(Wd.gust)} &middot; Max today <span class="orange">${fx(Wd.max_gust)}</span>`;
   // rain + pressure + lightning
   $('r-today').textContent = `${fx(R.today, 2)}"`;
