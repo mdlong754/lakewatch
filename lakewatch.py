@@ -3865,6 +3865,7 @@ PAGE = r"""<!doctype html>
     background:linear-gradient(90deg,#ff7a1a 0%,#ffd400 12%,#5fe05f 28%,#26d7e8 50%,#3b7bff 75%,#d45cff 100%); }
   #t-legend .ends { display:flex; justify-content:space-between; color:#9fb3c8; }
   #t-alert { left:1.2vw; top:1.6vh; padding:.8vh 1.1vw; font-size:2.4vh; font-weight:700; display:none; white-space:nowrap; }
+  #t-alert .tap { margin-left:1.2vw; padding:.2vh .6vw; border:.15vh solid currentColor; border-radius:.6vh; font-size:1.7vh; letter-spacing:.05em; opacity:.85; }
   #t-alert.over { display:block; border-color:#ffd400; color:#ffe680; }
   #t-alert.emerg { display:block; background:#b3001b; border-color:#fff; color:#fff; animation:emflash2 1s steps(2) infinite; }
   @keyframes emflash2 { 50% { background:#5a000d; } }
@@ -5562,9 +5563,11 @@ function tRenderList() {
   const em = (tData ? tData.aircraft : []).find(a => a.emergency);
   const over = all.find(a => a.dist <= 2 && a.alt !== 'ground' && a.alt != null && a.alt < 10000);
   const al = $('t-alert');
-  if (em) { al.className = 'tbox emerg'; al.textContent = `⚠ EMERGENCY ${em.squawk ? 'SQUAWK ' + em.squawk : ''} · ${nameOf(em)} · ${nmTxt(em.dist)} NM ${cmp16(em.brg)}`; }
-  else if (over) { al.className = 'tbox over'; al.textContent = `✈ Overhead now: ${nameOf(over)} · ${fmtAlt(over.alt)} · ${nmTxt(over.dist)} NM`; }
-  else al.className = 'tbox';
+  // tap the banner to highlight that aircraft on the map and open its card
+  const tapHint = a => a.hex === tSel ? '' : '<span class="tap">TAP FOR INFO ›</span>';
+  if (em) { al.className = 'tbox emerg'; al.dataset.hex = em.hex; al.innerHTML = esc(`⚠ EMERGENCY ${em.squawk ? 'SQUAWK ' + em.squawk : ''} · ${nameOf(em)} · ${nmTxt(em.dist)} NM ${cmp16(em.brg)}`) + tapHint(em); }
+  else if (over) { al.className = 'tbox over'; al.dataset.hex = over.hex; al.innerHTML = esc(`✈ Overhead now: ${nameOf(over)} · ${fmtAlt(over.alt)} · ${nmTxt(over.dist)} NM`) + tapHint(over); }
+  else { al.className = 'tbox'; al.dataset.hex = ''; }
   if (tData) {
     const src = tData.source === 'RECEIVER' ? 'Own ADS-B receiver' : (tData.source || 'no feed');
     $('t-src').textContent = `${new Date(tData.time * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'})} · ${src}`;
@@ -5654,6 +5657,11 @@ $('t-range').addEventListener('click', e => {
   e.stopPropagation(); touched();
   if (b.dataset.wx) tWx = !tWx; else tRange = +b.dataset.r;
   tLayout(); tRenderList();
+});
+$('t-alert').addEventListener('click', e => {
+  const hex = e.currentTarget.dataset.hex; if (!hex) return;
+  e.stopPropagation(); touched();
+  if (tData && tData.aircraft.some(p => p.hex === hex)) { tSelect(hex); const t = e.currentTarget.querySelector('.tap'); if (t) t.remove(); }
 });
 $('t-svg').addEventListener('click', e => {
   const g = e.target.closest('.ac'); if (!g) return;
