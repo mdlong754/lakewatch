@@ -448,6 +448,7 @@ FORECAST_API = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_API = "https://archive-api.open-meteo.com/v1/archive"
 HPA_TO_INHG = 0.0295300
 RAIN_ARCHIVE_FILE = DATA_DIR / "rain_archive.json"
+RAIN_MONTHS_FILE = DATA_DIR / "rain_months.json"
 
 COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
@@ -522,6 +523,34 @@ def year_rain_before(year, cutoff):
     inches = sum(x or 0 for x in data["daily"]["precipitation_sum"])
     RAIN_ARCHIVE_FILE.write_text(json.dumps({"through": cutoff.isoformat(), "inches": inches}))
     return inches
+
+
+def months_back(today, n):
+    """The first day of the month n months before today's month."""
+    y, m = divmod(today.year * 12 + today.month - 1 - n, 12)
+    return date(y, m + 1, 1)
+
+
+def rain_by_month(start, cutoff):
+    """Rain per month ("YYYY-MM": inches) from `start` up to and including `cutoff` (Open-Meteo's archive),
+    for the Rain pop-up's 12-month chart. Cached once a day."""
+    if cutoff < start:
+        return {}
+    try:
+        cached = json.loads(RAIN_MONTHS_FILE.read_text())
+        if cached.get("start") == start.isoformat() and cached.get("through") == cutoff.isoformat():
+            return cached["months"]
+    except Exception:
+        pass
+    data = http_json(ARCHIVE_API, {
+        "latitude": WEATHER_LAT, "longitude": WEATHER_LON, "daily": "precipitation_sum",
+        "precipitation_unit": "inch", "timezone": "America/New_York",
+        "start_date": start.isoformat(), "end_date": cutoff.isoformat()})
+    months = {}
+    for day, v in zip(data["daily"]["time"], data["daily"]["precipitation_sum"]):
+        months[day[:7]] = months.get(day[:7], 0.0) + (v or 0)
+    RAIN_MONTHS_FILE.write_text(json.dumps({"start": start.isoformat(), "through": cutoff.isoformat(), "months": months}))
+    return months
 
 
 def get_weather():
@@ -625,6 +654,19 @@ def summarize_weather(d):
         print(f"rain archive failed: {e}", flush=True)
         year = None
     rate = (cur["precipitation"] or 0) * 3600.0 / (d.get("current", {}).get("interval") or 900)
+    # the last 12 months (this month so far included), for the Rain pop-up
+    start12 = months_back(today, 11)
+    try:
+        by_month = dict(rain_by_month(start12, first_day - timedelta(days=1)))
+        for i in range(ti + 1):
+            if days[i] >= start12:
+                k = days[i].isoformat()[:7]
+                by_month[k] = by_month.get(k, 0.0) + (D["precipitation_sum"][i] or 0)
+        rain_months = [{"m": months_back(today, n).isoformat()[:7],
+                        "in": round(by_month.get(months_back(today, n).isoformat()[:7], 0.0), 2)} for n in range(11, -1, -1)]
+    except Exception as e:
+        print(f"monthly rain archive failed: {e}", flush=True)
+        rain_months = []
 
     # barometer
     slp = cur["pressure_msl"] * HPA_TO_INHG
@@ -698,7 +740,7 @@ def summarize_weather(d):
             "left_to": left_to, "sun_hours": r1(sun_hours, 2), "solar": solar},
         "rain": {
             "today": r1(rain_today, 2), "yesterday": r1(yesterday, 2), "month": r1(month, 2),
-            "year": r1(year, 1), "rate": r1(rate, 2), "raining": rate > 0},
+            "year": r1(year, 1), "rate": r1(rate, 2), "raining": rate > 0, "months": rain_months},
         "baro": {
             "now": r1(slp, 3),
             "low": r1(p_lo * HPA_TO_INHG, 3) if p_lo else None, "low_time": hour_label(p_lo_t) if p_lo_t else "",
@@ -1094,6 +1136,8 @@ def merge_station(w):
             ra["month"] = r1(swap(td[:7], ra.get("month")), 2)
             if ra.get("year") is not None:
                 ra["year"] = r1(swap(td[:4], ra["year"]), 1)
+        if ra.get("months") and ra.get("month") is not None:      # this month's bar matches the station's total
+            ra["months"][-1]["in"] = ra["month"]
         if last.get("rain_rate") is not None:
             ra["rate"] = r1(last["rain_rate"], 2)
             ra["raining"] = last["rain_rate"] > 0
@@ -3915,6 +3959,27 @@ PAGE = r"""<!doctype html>
   .tafrow .td { font-size:2.15vh; color:var(--muted); margin-top:.3vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tnone { color:var(--muted); font-size:2.6vh; padding:2vh 0; }
   /* ---- exit to desktop: press and hold anywhere for 3 seconds; a ring fills under the finger ---- */
+  /* Barometer / Rain tap pop-ups */
+  .bx-tap { position:relative; }
+  .bx-i { position:absolute; top:1.2vh; right:.9vw; width:3.6vh; height:3.6vh; border-radius:50%; border:.25vh solid #5f86b0; color:#9cc4ec;
+          font:italic 700 2.4vh Georgia,serif; display:flex; align-items:center; justify-content:center; }
+  #bx-back { position:fixed; inset:0; background:rgba(0,0,0,.62); z-index:70; display:none; align-items:center; justify-content:center; }
+  #bx-back.show { display:flex; }
+  #bx-pop { width:80vw; max-height:92vh; overflow:hidden; background:#0d1b2c; border:.3vh solid #3d6a96; border-radius:2vh; padding:3vh 2.6vw 2vh;
+            position:relative; box-shadow:0 1vh 5vh rgba(0,0,0,.6); color:#d6e6ff; font-size:2.5vh; line-height:1.4; }
+  #bx-pop .bx-x { position:absolute; right:1.4vw; top:2vh; width:5.4vh; height:5.4vh; border-radius:50%; background:#1d3450; color:#fff;
+                  font-size:3.6vh; display:flex; align-items:center; justify-content:center; }
+  #bx-pop h3 { font-size:2.4vh; color:#8fa8c8; letter-spacing:.12em; text-transform:uppercase; font-weight:700; margin:0 0 .6vh; }
+  #bx-pop .bx-foot { text-align:center; color:#5f7f9c; font-size:1.9vh; margin-top:1.4vh; }
+  .bx-top { display:flex; align-items:baseline; gap:1vw; } .bx-big { font-size:7vh; color:#fff; line-height:1.05; } .bx-u { font-size:2.8vh; }
+  .bx-tw { font-size:4vh; font-weight:700; }
+  .bx-h { font-size:2vh; color:#8fa8c8; letter-spacing:.1em; text-transform:uppercase; font-weight:700; margin-bottom:.3vh; }
+  .bx-sec { margin-top:1.6vh; }
+  .bx-exp { background:#14283e; border-left:.6vh solid #ffb43a; border-radius:1vh; padding:1.4vh 1.2vw; font-size:3vh; color:#fff; line-height:1.3; }
+  .bx-row { display:flex; gap:2.4vw; align-items:flex-start; } .bx-left { flex:none; } .bx-right { flex:1; min-width:0; }
+  .bx-dial { width:52vh; height:52vh; display:block; } .bx-chart { width:100%; height:46vh; display:block; }
+  .bx-two { display:grid; grid-template-columns:1fr 1fr; gap:2.4vw; }
+  .bx-note { margin-top:1.4vh; color:#8fa8c8; font-size:2.1vh; } .bx-note b { color:#fff; } .bx-l { font-size:2.5vh; } .bx-rt { text-align:right; } .bx-c { text-align:center; }
   #exithold { position:fixed; width:16vh; height:16vh; margin:-8vh 0 0 -8vh; z-index:9999; pointer-events:none;
               display:none; border-radius:50%; background:rgba(10,25,40,.55); }
   #exithold.on { display:block; }
@@ -4082,9 +4147,9 @@ PAGE = r"""<!doctype html>
       <div class="srow"><div><span id="s-rise">--</span><em id="s-risem"></em><small><span style="color:#ffb43a">&#9650;</span> Sunrise</small></div>
         <div class="mid"><span id="s-len"></span><small id="s-noon"></small></div>
         <div style="text-align:right"><span id="s-set">--</span><em id="s-setm"></em><small>Sunset <span style="color:#ff7a5a">&#9660;</span></small></div></div></div>
-    <div class="wx-tile"><h4>Rain</h4><div class="v"><span id="r-today">--</span><small>today</small></div>
+    <div class="wx-tile bx-tap" data-pop="rain"><h4>Rain</h4><span class="bx-i">i</span><div class="v"><span id="r-today">--</span><small>today</small></div>
       <div><div class="s" id="r-sub"></div><div class="s" id="r-state"></div></div></div>
-    <div class="wx-tile"><h4>Barometer</h4><div class="v"><span id="b-now">--</span><small>inHg</small></div>
+    <div class="wx-tile bx-tap" data-pop="baro"><h4>Barometer</h4><span class="bx-i">i</span><div class="v"><span id="b-now">--</span><small>inHg</small></div>
       <div class="s"><span class="orange" id="b-tw"></span> <span id="b-out"></span></div></div>
   </div>
   <div class="wx-fc" id="w-days"></div>
@@ -4146,6 +4211,7 @@ PAGE = r"""<!doctype html>
 <button class="nav" id="prev">&#8249;</button>
 <button class="nav" id="next">&#8250;</button>
 <div class="dots" id="dots"></div>
+<div id="bx-back"><div id="bx-pop"><div class="bx-x">&times;</div><h3 id="bx-title"></h3><div id="bx-body"></div><div class="bx-foot">Tap anywhere to close</div></div></div>
 <div id="alert-pop"><div id="ap-icon"></div><div class="ap-text"><div id="ap-title"></div><div id="ap-name"></div><div id="ap-model"></div></div>
   <div id="ap-info"></div>
   <div class="ap-dir"><div id="ap-arrow"></div><div><div id="ap-hdg"></div><div id="ap-rel"></div></div></div>
@@ -4182,6 +4248,7 @@ const $ = id => document.getElementById(id);
 $('dots').innerHTML = SCREENS.map(() => '<span></span>').join('');
 function show(i) {
   idx = (i + SCREENS.length) % SCREENS.length;
+  if (typeof bxClose === 'function') bxClose();
   ALL_SCREENS.forEach(n => $('s-' + n).classList.toggle('show', n === SCREENS[idx]));
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === idx));
   $('foot').style.display = SCREENS[idx] === 'info' ? '' : 'none';     // lake reading warnings belong to the level screen
@@ -4454,6 +4521,109 @@ function drawSun(S, isDay) {   // the sun's path over the day; the dot is where 
     <line x1="${W / 2}" y1="${hz}" x2="${W / 2}" y2="${hz - A}" stroke="#8fa8c8" stroke-width="1.2" stroke-dasharray="4 5" opacity=".45"/>
     <circle cx="${x0 * W}" cy="${hz}" r="5" fill="#ffb43a"/><circle cx="${x1 * W}" cy="${hz}" r="5" fill="#ff7a5a"/>${sun}`;
 }
+// ---- tap pop-ups for the Barometer and Rain tiles (shared with the phone through SKY_JS)
+// B is W.baro (sea-level inHg; trend = inHg per hour over the last 3 hours); days is the 5-day forecast.
+const BARO_ZONES = [[28.6, 29.5, '#b25bd6', 'Stormy'], [29.5, 29.8, '#4ea4ff', 'Rain'], [29.8, 30.2, '#8fa8c8', 'Change'],
+                    [30.2, 30.5, '#ffd23a', 'Fair'], [30.5, 31.0, '#ff9a1f', 'Very dry']];
+function baroDial(p, d3) {   // an old-style dial barometer: 28.6 to 31.0 inHg over 270 degrees
+  const lo = 28.6, hi = 31.0, cx = 200, cy = 200;
+  const A = v => (-225 + 270 * (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * Math.PI / 180;
+  const P = (v, r) => [cx + r * Math.cos(A(v)), cy + r * Math.sin(A(v))];
+  const arc = (a, b, r) => { const [x1, y1] = P(a, r), [x2, y2] = P(b, r);
+    return `M${x1} ${y1}A${r} ${r} 0 ${(b - a) / (hi - lo) * 270 > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
+  let s = '<circle cx="200" cy="200" r="190" fill="#14283e" stroke="#3d6a96" stroke-width="4"/>';
+  BARO_ZONES.forEach(([a, b, c, n]) => {
+    const on = (p >= a || a === lo) && (p < b || b === hi), [tx, ty] = P((a + b) / 2, 112);
+    s += `<path d="${arc(a + .01, b - .01, 160)}" stroke="${c}" stroke-width="${on ? 22 : 14}" fill="none" opacity="${on ? 1 : .45}"/>` +
+         `<text x="${tx}" y="${ty + 8}" text-anchor="middle" font-size="${on ? 25 : 21}" font-weight="${on ? 700 : 400}" fill="${on ? '#fff' : '#8fa8c8'}">${n}</text>`;
+  });
+  for (let k = 0; k <= 24; k++) {
+    const v = lo + k / 10, big = k % 5 === 4, [x1, y1] = P(v, 175), [x2, y2] = P(v, big ? 188 : 182);
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#6f8aa8" stroke-width="${big ? 3 : 2}"/>`;
+  }
+  const tri = (v, rt, rb, w, c) => {   // a pointer on the ring, tip at radius rt
+    const a = A(v), tx = cx + rt * Math.cos(a), ty = cy + rt * Math.sin(a), bx = cx + rb * Math.cos(a), by = cy + rb * Math.sin(a);
+    const px = -Math.sin(a) * w, py = Math.cos(a) * w;
+    return `<path d="M${tx} ${ty}L${bx + px} ${by + py}L${bx - px} ${by - py}z" fill="${c}"/>`;
+  };
+  if (Math.abs(d3) >= 0.005) s += tri(p - d3, 158, 188, 12, '#ffb43a');
+  s += tri(p, 146, 196, 15, '#fff');
+  s += `<text x="200" y="214" text-anchor="middle" font-size="50" fill="#fff">${fx(p, 2)}</text>` +
+       '<text x="200" y="244" text-anchor="middle" font-size="22" fill="#8fa8c8">inHg</text>';
+  return `<svg class="bx-dial" viewBox="-6 -6 412 412">${s}</svg>`;
+}
+function baroPop(B, days) {
+  if (!B || B.now == null) return '<div class="bx-sec">No barometer reading yet.</div>';
+  const p = B.now, d3 = (B.trend || 0) * 3, ad = Math.abs(d3);
+  const lvl = p >= 30.2 ? 'H' : p >= 29.8 ? 'N' : 'L';
+  const tr = d3 <= -0.06 ? 'ff' : d3 < -0.015 ? 'f' : d3 >= 0.06 ? 'rr' : d3 > 0.015 ? 'r' : 's';
+  const LEVEL = p >= 30.5 ? 'Very high. The air is dry and sinking, so clouds have a hard time forming.'
+    : p >= 30.2 ? 'Above average. High pressure like this usually means fair weather.'
+    : p >= 29.8 ? 'About average (29.92 is normal at sea level). On its own it doesn\u2019t say much, so the direction it\u2019s moving matters more.'
+    : p >= 29.5 ? 'Below average. Low pressure means rising air, which builds clouds and rain.'
+    : 'Very low. A strong storm system is nearby.';
+  const amt = ad < 0.005 ? 'Almost no change' : `${d3 < 0 ? 'Down' : 'Up'} ${ad.toFixed(2)} inHg`;
+  const TREND = {
+    ff: 'That\u2019s a fast drop. It usually means a storm or a strong front is close.',
+    f: 'A slow drop like this usually means a low-pressure system or front is heading this way.',
+    s: 'The weather pattern is holding.',
+    r: 'A slow rise means high pressure is moving in behind the weather.',
+    rr: 'A fast rise usually comes right after a cold front passes, and it often brings gusty wind.'}[tr] +
+    (tr === 'f' || tr === 'r' ? ' Pressure also rises and falls a little twice a day on its own, so a small change isn\u2019t always the weather.' : '');
+  const EXPECT = {
+    ffH: 'Pressure is still high but dropping quickly. A front is likely on the way: clouds and wind should pick up within about 12 hours, and rain may follow.',
+    ffN: 'A storm system is moving in. Expect clouds, rising wind and rain within about 6 to 12 hours.',
+    ffL: 'Stormy weather is close. Expect rain and gusty wind soon, and thunderstorms are possible in warm weather.',
+    fH: 'Fair for now. Clouds will probably increase over the next day, but rain isn\u2019t very likely while the pressure stays this high.',
+    fN: 'The weather is likely to change. Clouds should thicken, with a chance of rain in the next 12 to 24 hours.',
+    fL: 'Unsettled. Rain is likely and may keep going until the pressure starts to rise.',
+    sH: 'Settled, fair weather should continue: mostly clear skies and light wind.',
+    sN: 'No big change expected over the next 12 hours. Today\u2019s weather should carry on.',
+    sL: 'Cloudy, damp weather will likely hang around until the pressure starts to rise.',
+    rH: 'Fair and dry. High pressure is building in.',
+    rN: 'Improving. Skies should clear and it should turn drier.',
+    rL: 'The storm is moving away. Rain should taper off and skies start to clear, though it may stay unsettled for a while.',
+    rrH: 'Clear and dry, but a fast rise often brings brisk, gusty wind for a while.',
+    rrN: 'Clearing quickly behind a front. Expect drier air and gusty wind for a while.',
+    rrL: 'The rain is ending as the storm pulls away. Expect clearing skies and gusty wind.'}[tr + lvl];
+  const WORD = {ff: 'Falling fast', f: 'Falling', s: 'Steady', r: 'Rising', rr: 'Rising fast'}[tr];
+  const COL = {ff: '#ff6b5b', f: '#ffb43a', s: '#8fa8c8', r: '#5cd18a', rr: '#5cd18a'}[tr];
+  const f = days && days[0];
+  const fc = f ? `<div class="bx-sec"><div class="bx-h">The forecast for ${f.day}</div>${f.text}` +
+    (f.rain_chance != null ? `, ${f.rain_chance}% chance of rain` : '') +
+    (f.high != null ? `, high ${Math.round(f.high)}&deg;` : '') + '.</div>' : '';
+  return `<div class="bx-row"><div class="bx-left">${baroDial(p, d3)}` +
+    (ad >= 0.005 ? '<div class="bx-note bx-c"><span style="color:#ffb43a">&#9650;</span> where it was 3 hours ago</div>' : '') + '</div>' +
+    `<div class="bx-right"><div class="bx-tw" style="color:${COL}">${WORD}</div>` +
+    `<div class="bx-sec bx-exp" style="border-color:${COL}"><div class="bx-h">What to expect</div>${EXPECT}</div>` +
+    `<div class="bx-sec"><div class="bx-h">What the number means</div>${LEVEL}</div>` +
+    `<div class="bx-sec"><div class="bx-h">Which way it\u2019s going</div>${amt} in the last 3 hours. ${TREND}</div>${fc}</div></div>`;
+}
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function rainPop(R, narrow) {   // narrow: the phone, where the chart needs bigger text
+  const M = (R && R.months) || [];
+  if (!M.length) return '<div class="bx-sec">The monthly rain totals aren\u2019t ready yet. They load with the next weather update.</div>';
+  const vals = M.map(m => m.in || 0), tot = vals.reduce((a, b) => a + b, 0);
+  const mx = Math.max(5, Math.ceil(Math.max(...vals))), W = narrow ? 700 : 1400, top = 40, bot = 360, bw = W / M.length;
+  const Y = v => bot - (bot - top) * v / mx, step = mx > 8 ? 2 : 1;
+  let s = '';
+  for (let v = step; v <= mx; v += step)
+    s += `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1f3a58" stroke-width="2"/><text x="${W + 10}" y="${Y(v) + 7}" fill="#6f8aa8" font-size="22">${v}"</text>`;
+  M.forEach((m, i) => {
+    const v = m.in || 0, x = i * bw + bw * .18, w = bw * .64, last = i === M.length - 1, lab = MONTH_NAMES[+m.m.slice(5) - 1].slice(0, 3);
+    s += `<rect x="${x}" y="${Y(v)}" width="${w}" height="${Math.max(0, bot - Y(v))}" rx="8" fill="#4ea4ff" opacity="${last ? .55 : 1}"/>` +
+         `<text x="${x + w / 2}" y="${Y(v) - 12}" text-anchor="middle" fill="#fff" font-size="28" font-weight="700">${v.toFixed(1)}</text>` +
+         `<text x="${x + w / 2}" y="${bot + 36}" text-anchor="middle" fill="${last ? '#ffd23a' : '#d6e6ff'}" font-size="26">${lab}</text>`;
+    if (last) s += `<text x="${x + w / 2}" y="${bot + 62}" text-anchor="middle" fill="#ffd23a" font-size="20">so far</text>`;
+  });
+  const whole = M.slice(0, -1), wet = whole.reduce((a, b) => (b.in || 0) > (a.in || 0) ? b : a, whole[0] || M[0]),
+        dry = whole.reduce((a, b) => (b.in || 0) < (a.in || 0) ? b : a, whole[0] || M[0]);
+  const nm = m => MONTH_NAMES[+m.m.slice(5) - 1].slice(0, 3), cur = M[M.length - 1];
+  return `<div class="bx-top"><span class="bx-big">${tot.toFixed(1)}"</span><span class="bx-u">in the last 12 months</span></div>` +
+    `<svg class="bx-chart" viewBox="0 0 ${W + 60} 432">${s}</svg>` +
+    `<div class="bx-two"><div class="bx-note bx-l">Wettest: <b>${nm(wet)} ${fx(wet.in, 1)}"</b> &middot; Driest: <b>${nm(dry)} ${fx(dry.in, 1)}"</b></div>` +
+    `<div class="bx-note bx-l bx-rt">${MONTH_NAMES[+cur.m.slice(5) - 1]} so far: <b style="color:#ffd23a">${fx(cur.in, 1)}"</b></div></div>`;
+}
 const UVCOLOR = {Low: '#5fd35f', Moderate: '#ffe600', High: '#ff9a1f', 'Very High': '#ff4b4b', Extreme: '#b46cff'};
 function renderWeather(W) {
   if (!W) return;
@@ -4481,6 +4651,7 @@ function renderWeather(W) {
   $('r-sub').innerHTML = `Month ${fx(R.month, 2)}" &middot; Year ${fx(R.year, 1)}"`;
   $('b-now').textContent = fx(B.now, 2); $('b-tw').textContent = B.trend_word || '';
   $('b-out').innerHTML = B.outlook ? '&middot; ' + B.outlook : '';
+  if (window.BX) { BX.W = W; if (BX.kind) bxFill(); }
   const L = W.lightning;
   if (L && L.count) {
     $('r-state').innerHTML = `<span class="lightning">&#9889; ${L.count} strike${L.count === 1 ? '' : 's'} today` +
@@ -4766,6 +4937,20 @@ function zoomRadar(dz) {
 }
 $('r-in').addEventListener('click', e => { e.stopPropagation(); zoomRadar(1); });
 $('r-out').addEventListener('click', e => { e.stopPropagation(); zoomRadar(-1); });
+
+// ---------------------------------------------------------------- Barometer / Rain pop-ups
+// Tap the Barometer or Rain tile (the ones with the small (i)) for a pop-up that explains it.
+// Tap anywhere to close; it also closes by itself after a minute or when the screen changes.
+var BX = {W: null, kind: null, t: null};   // var: show() can run before this line
+function bxFill() {
+  const W = BX.W || {};
+  $('bx-title').textContent = BX.kind === 'baro' ? 'Barometer' : 'Rain, last 12 months';
+  $('bx-body').innerHTML = BX.kind === 'baro' ? baroPop(W.baro, W.days) : rainPop(W.rain);
+}
+function bxOpen(kind) { BX.kind = kind; bxFill(); $('bx-back').classList.add('show'); clearTimeout(BX.t); BX.t = setTimeout(bxClose, 60000); }
+function bxClose() { if (!BX) return; BX.kind = null; clearTimeout(BX.t); $('bx-back').classList.remove('show'); }
+document.querySelectorAll('.bx-tap').forEach(t => t.addEventListener('click', e => { e.stopPropagation(); bxOpen(t.dataset.pop); touched(); }));
+$('bx-back').addEventListener('click', e => { e.stopPropagation(); bxClose(); });
 
 // ---------------------------------------------------------------- exit to desktop
 // Press and hold anywhere, on any screen, for 3 seconds to close the display and show the Pi desktop.
@@ -5615,6 +5800,26 @@ PHONE_PAGE = r"""<!doctype html>
   main { padding:4px 14px calc(var(--sab) + 92px); }
   .pane { display:none; } .pane.on { display:block; }
   .card { background:var(--card); border-radius:18px; padding:16px; margin-bottom:12px; }
+  /* Barometer / Rain tap pop-ups (same contents as the display's) */
+  .bx-tap { position:relative; cursor:pointer; }
+  .bx-i { position:absolute; top:12px; right:12px; width:22px; height:22px; border-radius:50%; border:2px solid #5f86b0; color:#9cc4ec;
+          font:italic 700 14px Georgia,serif; display:flex; align-items:center; justify-content:center; }
+  #bx-back { position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.6); display:none; align-items:flex-end; }
+  #bx-back.show { display:flex; }
+  #bx-pop { width:100%; max-height:90vh; overflow-y:auto; background:#0f1e30; border-radius:22px 22px 0 0; padding:18px 16px 28px;
+            position:relative; color:#d6e6ff; font-size:15px; line-height:1.4; }
+  #bx-pop .bx-x { position:absolute; right:12px; top:12px; width:34px; height:34px; border-radius:50%; background:#1d3450; color:#fff;
+                  font-size:22px; display:flex; align-items:center; justify-content:center; }
+  #bx-pop h3 { margin:2px 0 6px; font-size:13px; color:#8fa8c8; letter-spacing:.12em; text-transform:uppercase; }
+  .bx-top { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; } .bx-big { font-size:38px; color:#fff; } .bx-u { font-size:15px; }
+  .bx-tw { font-size:22px; font-weight:700; }
+  .bx-h { font-size:12px; color:#8fa8c8; letter-spacing:.1em; text-transform:uppercase; font-weight:700; margin-bottom:2px; }
+  .bx-sec { margin-top:12px; }
+  .bx-exp { background:#14283e; border-left:4px solid #ffb43a; border-radius:8px; padding:10px 12px; font-size:17px; color:#fff; line-height:1.3; }
+  .bx-row { display:flex; flex-direction:column; } .bx-left { align-self:center; }
+  .bx-dial { width:min(260px,70vw); height:min(260px,70vw); display:block; } .bx-chart { width:100%; height:auto; display:block; margin-top:8px; }
+  .bx-two { display:block; } .bx-note { margin-top:8px; color:#8fa8c8; font-size:13px; } .bx-note b { color:#fff; } .bx-c { text-align:center; }
+  .bx-l { font-size:15px; }
   .lbl { font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); font-weight:700; }
   .big { font-size:64px; font-weight:800; letter-spacing:-.03em; line-height:1; margin:6px 0 4px; }
   .big small { font-size:22px; color:var(--dim); font-weight:600; margin-left:4px; }
@@ -5917,8 +6122,8 @@ PHONE_PAGE = r"""<!doctype html>
       <div class="card"><div class="lbl">Wind <span class="src" data-src="wind"></span></div><svg class="compass" id="w-comp" viewBox="-30 -30 60 60"></svg>
         <div class="val" id="w-wind">--</div><div class="sub" id="w-gust"></div></div>
       <div class="card"><div class="lbl">Humidity <span class="src" data-src="temp"></span></div><div class="val" id="w-hum">--</div><div class="sub" id="w-dew"></div></div>
-      <div class="card"><div class="lbl">Rain <span class="src" data-src="rain"></span></div><div class="val" id="w-rain">--</div><div class="sub" id="w-rain2"></div></div>
-      <div class="card"><div class="lbl">Barometer <span class="src" data-src="baro"></span></div><div class="val" id="w-baro">--</div><div class="sub" id="w-baro2"></div></div>
+      <div class="card bx-tap" data-pop="rain"><span class="bx-i">i</span><div class="lbl">Rain <span class="src" data-src="rain"></span></div><div class="val" id="w-rain">--</div><div class="sub" id="w-rain2"></div></div>
+      <div class="card bx-tap" data-pop="baro"><span class="bx-i">i</span><div class="lbl">Barometer <span class="src" data-src="baro"></span></div><div class="val" id="w-baro">--</div><div class="sub" id="w-baro2"></div></div>
       <div class="card"><div class="lbl">UV index</div><div class="val" id="w-uv">--</div></div>
       <div class="card"><div class="lbl">Today's range</div><div class="val" id="w-range">--</div><div class="sub" id="w-range2"></div></div>
     </div>
@@ -5980,6 +6185,7 @@ PHONE_PAGE = r"""<!doctype html>
 
 <div id="shade"></div>
 <div id="sheet"></div>
+<div id="bx-back"><div id="bx-pop"><div class="bx-x">&times;</div><h3 id="bx-title"></h3><div id="bx-body"></div></div></div>
 
 <nav id="tabs">
   <button data-p="weather" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M9 1.8v1.4M3.2 8H1.8M4.8 3.8l1 1M13.2 3.8l-1 1"/><path d="M8 20h9a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4 2A3 3 0 0 0 8 20z"/></svg>Weather</button>
@@ -6318,6 +6524,15 @@ $('pm-marks').addEventListener('click', e => {   // tap a boat on the map: jump 
   c.scrollIntoView({behavior: 'smooth', block: 'center'});
   c.classList.remove('hl'); void c.offsetWidth; c.classList.add('hl');
 });
+// Barometer / Rain pop-ups: tap the card, tap anywhere to close
+let bxKind = null;
+function bxFill() {
+  const W = (S && S.weather) || {};
+  $('bx-title').textContent = bxKind === 'baro' ? 'Barometer' : 'Rain, last 12 months';
+  $('bx-body').innerHTML = bxKind === 'baro' ? baroPop(W.baro, W.days) : rainPop(W.rain, true);
+}
+document.querySelectorAll('.bx-tap').forEach(t => t.addEventListener('click', () => { bxKind = t.dataset.pop; bxFill(); $('bx-back').classList.add('show'); }));
+$('bx-back').addEventListener('click', () => { bxKind = null; $('bx-back').classList.remove('show'); });
 function renderWeather() {
   const W = S.weather; if (!W) return;
   const F = W.forecast, T = W.temp, Wd = W.wind, R = W.rain, B = W.baro, So = W.solar;
@@ -6336,6 +6551,7 @@ function renderWeather() {
   $('w-rain2').textContent = `${R.raining ? 'Raining now · ' : ''}Month ${fx(R.month, 2)}" · Year ${fx(R.year, 1)}"`;
   $('w-baro').textContent = fx(B.now, 2);
   $('w-baro2').textContent = `${B.trend_word} · ${B.outlook || ''}`;
+  if (bxKind) bxFill();
   $('w-uv').innerHTML = `${fx(So.uv)} <span style="font-size:15px;color:${UVCOLOR[So.uv_level] || 'inherit'}">${So.uv_level}</span>`;
   // sun: same path picture as the display
   $('s-rise').textContent = So.sunrise || '--'; $('s-set').textContent = So.sunset || '--';

@@ -42,3 +42,13 @@ def build(now_str="2026-11-17T15:45", rain_hours=(), past_days=31, code_now=0, c
            "wind_direction_10m": 306, "wind_gusts_10m": 3.4, "shortwave_radiation": round(rad(now)),
            "uv_index": 1.05 if rad(now) else 0, "is_day": 1 if 7 <= now.hour < 17 else 0}
     return {"current": cur, "minutely_15": M, "hourly": H, "daily": D}
+
+
+FAKE_RAIN = [2.1, 3.4, 2.6, 1.9, 3.8, 2.2, 4.6, 1.5, 1.2, 1.4, 2.1, 0.6]
+def fake_rain_months(start, cutoff):
+    """Made-up monthly rain, standing in for lakewatch.rain_by_month (the Rain pop-up's chart)."""
+    import lakewatch as L
+    out, d = {}, start
+    while d <= cutoff:
+        out[d.isoformat()[:7]] = FAKE_RAIN[d.month - 1]; d = L.months_back(d, -1)
+    return out

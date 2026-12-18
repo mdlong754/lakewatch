@@ -8,6 +8,7 @@ import lakewatch as L, fake_weather as F
 exec(open(os.path.join(HERE, "traffic_data.py")).read())   # defines data, det, PHOTO, tile
 L.http_json = lambda url, params: []
 L.year_rain_before = lambda y, c: 27.4
+L.rain_by_month = F.fake_rain_months
 import metar_fake, flow_fake, lakemap_fake, random
 random.seed(4); _now = time.time() // 3600 * 3600; _pts = []
 for h in range(366 * 24, -1, -1):     # a made-up year of hourly levels (summer drought, autumn refill)
@@ -45,13 +46,15 @@ with sync_playwright() as p:
             pg.evaluate("go('traffic')"); pg.wait_for_timeout(1500); pg.evaluate("openSheet('a4d221')"); pg.wait_for_timeout(1200)
         elif t.startswith("boat:"):
             pg.evaluate("go('map')"); pg.wait_for_timeout(1500); pg.click(f".pm-boat[data-k='{t[5:]}']"); pg.wait_for_timeout(500); t = "map_" + t[5:]
+        elif t.startswith("pop:"):     # pop:baro / pop:rain opens the Weather card's pop-up
+            pg.evaluate("go('weather')"); pg.wait_for_timeout(1200); pg.evaluate(f"document.querySelector(\".bx-tap[data-pop='{t[4:]}']\").click()"); pg.wait_for_timeout(500); t = "pop_" + t[4:]
         elif t.startswith("lake:"):
             pg.evaluate("go('lake')"); pg.wait_for_timeout(800); pg.click(f"#chartseg button[data-r='{t[5:]}']"); pg.wait_for_timeout(500); t = "lake_" + t[5:]
         else:
             pg.evaluate(f"go('{t}')"); pg.wait_for_timeout(1500)
         if os.environ.get("VIEW"): pg.screenshot(path=f"{OUT}/ph_{t}_view.png")
         if t != "sheet": pg.add_style_tag(content="nav{display:none}")   # the fixed tab bar would land mid-picture
-        pg.screenshot(path=f"{OUT}/ph_{t}.png", full_page=(t != "sheet"))
+        pg.screenshot(path=f"{OUT}/ph_{t}.png", full_page=(t != "sheet" and not t.startswith("pop_")))
         if t != "sheet": pg.add_style_tag(content="nav{display:flex}")
     print("errors:", errs)
     b.close()
