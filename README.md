@@ -150,7 +150,7 @@ To check the connection by hand, open `http://<the Pi's address>:8081` in a brow
 
 ## Phone app
 
-The Pi also serves a phone version on port 8090, laid out for an iPhone. The Lake tab has three pages, switched at the top: Level (level, water temperature, the 1D/7D/30D/1Y chart, recent changes and level in context), Flow (Project Flow) and Map (lake map with marina gas prices, dam net flow and the food boats). The other tabs are weather, radar, METAR/TAF and air traffic (with the same helicopter and military alerts).
+The Pi also serves a phone version on port 8090, laid out for an iPhone. Its tabs run in the same order as the display: Weather, Radar, Lake, METAR and Traffic, and it opens on Weather. The Weather tab has the same 5-day forecast, sun path and moon phases as the display, and the METAR tab shows moon illumination and moonrise/moonset. The Lake tab has three pages, switched at the top: Level (level, water temperature, the 1D/7D/30D/1Y chart, recent changes and level in context), Flow (Project Flow) and Map (lake map with marina gas prices, dam net flow and the food boats). Air traffic has the same helicopter and military alerts.
 
 1. Set a PIN on the Pi (it is kept out of GitHub and survives updates):
    `echo 'PHONE_PIN = "2580"' >> ~/lakewatch/local_settings.py` (use your own PIN), then `sudo systemctl restart lakewatch`
