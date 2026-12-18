@@ -29,3 +29,22 @@ def build(which="tornado,winter"):
             "headline": "Lightning nearby", "text": "The Tempest weather station picked up a lightning strike about 6 miles from STB.",
             "instruction": "Get off the water.", "sender": "Tempest weather station"})
     return {"alerts": out, "checked": now, "error": None}
+
+
+def water(which="algae,aep"):
+    """Made-up lake water alerts (algae advisory with a sample spot, unusual AEP notice)."""
+    now = time.time(); out = []
+    if "algae" in which:
+        out.append({"key": "hab-IR_HAB_TEST-Advisory", "group": "water", "source": "vdh", "kind": "algae", "event": "Harmful Algae Advisory",
+            "area": "Smith Mountain Lake, Blackwater arm", "place": "Blackwater arm", "here": None, "starts": now - 3 * 86400, "ends": None,
+            "sent": now - 3 * 86400, "sampled": now - 3 * 86400, "lat": 37.0495, "lon": -79.7178,
+            "what": "Algae toxins at unsafe levels.", "todo": "Don\u2019t swim or wade in this part of the lake. Keep dogs out of the water. Rinse off if you touch it.",
+            "headline": "Harmful Algae Advisory", "text": "Virginia Department of Health water sampling at Smith Mountain Lake, Blackwater arm:\n\nRESULT...Microcystin above advisory level.\n\nSTATUS...Algae toxins at unsafe levels.",
+            "instruction": "VDH advises people and pets to avoid contact with the water in the advisory area.", "sender": "Virginia Dept. of Health"})
+    if "aep" in which:
+        out.append({"key": "aep-test", "group": "water", "source": "aep", "kind": "aep", "event": "High Water Notice",
+            "area": "AEP expects the lake to reach 795.6 ft by Saturday and will run more generation.", "here": None,
+            "starts": now - 3600, "ends": now + 47 * 3600, "sent": now - 3600, "posted": now - 3600, "what": "", "todo": "",
+            "headline": "High Water Notice", "text": "AEP expects the lake to reach 795.6 ft by Saturday and will run more generation. Boaters should watch for floating debris.",
+            "instruction": "", "sender": "AEP Plant Specific Notice"})
+    return out

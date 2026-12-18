@@ -59,6 +59,13 @@ SMLPLUS_HISTORY_URL = "https://app.sml.plus/sml/data/water_temp_data.php?days=1"
 # Lake map screen: marina gas prices and the food boats' GPS trackers (the data behind sml.plus/map.html).
 SMLPLUS_LOCATIONS_URL = "https://app.sml.plus/sml/data/sml_locations.php"
 SMLPLUS_BOATS_URL = "https://app.sml.plus/sml/data/food_boat_tracks.php"
+# Lake water alerts: SML+'s notice list (mostly AEP's daily 5 AM report; only unusual AEP notices pop up) and
+# Virginia Dept. of Health harmful algae sampling (ArcGIS map behind VDH's HAB dashboard; the layer's address
+# is looked up from the dashboard's web map each day, with the 2026 one as a fallback).
+SMLPLUS_ALERTS_URL = "https://app.sml.plus/sml/data/alerts.php"
+HAB_WEBMAP_URL = "https://www.arcgis.com/sharing/rest/content/items/b571208f08fc4e5a992073275f3b2ba0/data?f=json"
+HAB_POINTS_URL = "https://services5.arcgis.com/8CMfd3uYk8d4J22E/arcgis/rest/services/2025_HAB_Sample_Results/FeatureServer/0"
+HAB_BOX = (-79.95, 36.98, -79.50, 37.30)              # west, south, east, north: Smith Mountain Lake and its arms
 LAKE_TZ = ZoneInfo("America/New_York")
 WATER_TEMP_MAX_AGE_H = 3    # older than this counts as stale (same 3 hours the screens use)
 WEATHER_LAT, WEATHER_LON = 37.2318, -79.8106          # Hardy, VA (weather screen)
@@ -80,6 +87,7 @@ WX_ALERT_EVENTS = ["Tornado Warning", "Extreme Wind Warning", "Severe Thundersto
                    "Winter Storm Warning", "Blizzard Warning", "Ice Storm Warning", "High Wind Warning"]   # most urgent first
 LIGHTNING_ALERT_MI = 10        # weather station: alert when lightning strikes this close (0 = off; needs a Tempest)
 FREEZE_ALERT_F = 32            # weather station: alert once a day when it's this cold or headed there (None = off)
+WATER_ALERTS = True            # lake water alerts (teal): VDH harmful algae advisories + unusual AEP notices
 LOCAL_ADSB_URL = ""            # optional: an ADS-B receiver on the Pi, e.g. "http://localhost/tar1090/data/aircraft.json"
 FULL_POND_FT = 795.00          # Smith Mountain Lake normal full pond (AEP)
 LEESVILLE_FULL_FT = 613.00     # Leesville Lake normal full pond (AEP)
@@ -3622,8 +3630,29 @@ const WX_ICON = {
   snow: c => `<svg viewBox="-24 -24 48 48" stroke="${c}" stroke-width="3" stroke-linecap="round" fill="none">${[0, 60, 120, 180, 240, 300].map(r => `<g transform="rotate(${r})"><path d="M0,0 V-20"/><path d="M-6,-16 L0,-11 L6,-16"/></g>`).join('')}</svg>`,
   ice: c => `<svg viewBox="-24 -24 48 48" fill="${c}"><rect x="-21" y="-20" width="42" height="6" rx="3"/><path d="M-16,-14 L-12,10 L-8,-14 Z M-4,-14 L0,18 L4,-14 Z M8,-14 L12,6 L16,-14 Z"/></svg>`,
   wind: c => `<svg viewBox="-24 -24 48 48" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round"><path d="M-20,-8 H8 a6,6 0 1 0 -6,-6"/><path d="M-20,1 H16 a6,6 0 1 1 -6,6"/><path d="M-20,10 H0"/></svg>`,
-  freeze: c => `<svg viewBox="-24 -24 48 48" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"><path d="M-4,8 V-16 a5,5 0 0 1 10,0 V8"/><circle cx="1" cy="14" r="8"/><path d="M12,-14 h8 M12,-6 h6 M12,2 h8"/></svg>`};
-const wxIcon = (a, c) => (WX_ICON[a.kind] || WX_ICON.storm)(c || '#fff');
+  freeze: c => `<svg viewBox="-24 -24 48 48" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"><path d="M-4,8 V-16 a5,5 0 0 1 10,0 V8"/><circle cx="1" cy="14" r="8"/><path d="M12,-14 h8 M12,-6 h6 M12,2 h8"/></svg>`,
+  algae: c => `<svg viewBox="0 0 48 48"><path d="M24 4 C24 4 9 21 9 31 a15 15 0 0 0 30 0 C39 21 24 4 24 4Z" fill="none" stroke="${c}" stroke-width="3.2"/>` +
+    `<circle cx="19" cy="30" r="3" fill="${c}"/><circle cx="28" cy="35" r="2.4" fill="${c}"/><circle cx="29" cy="26" r="2" fill="${c}"/><circle cx="21" cy="39" r="1.8" fill="${c}"/></svg>`,
+  aep: c => `<svg viewBox="0 0 48 48" fill="none" stroke="${c}" stroke-width="3.2" stroke-linejoin="round"><path d="M6 12 H42 L36 40 H12 Z"/>` +
+    `<path d="M4 44 q5 -4 10 0 t10 0 t10 0 t10 0" stroke-width="3"/><path d="M24 18 v14 M18 26 l6 6 6-6" stroke-width="3"/></svg>`};
+const wxIcon = (a, c) => (WX_ICON[a.kind] || WX_ICON.storm)(c || (a.source === 'aep' ? '#5fe0e8' : '#fff'));
+// lake water alerts (algae advisories, AEP notices) are teal; weather warnings red
+const wxGrp = a => a.group !== 'water' ? 'wx' : a.source === 'aep' ? 'aep' : 'water';
+const wxSrc = (a, short) => ({nws: 'NATIONAL WEATHER SERVICE', station: 'WEATHER STATION',
+  vdh: short ? 'VA DEPT. OF HEALTH' : 'VIRGINIA DEPT. OF HEALTH \u00B7 WATER QUALITY', aep: short ? 'AEP NOTICE' : 'AEP \u00B7 SMITH MOUNTAIN PROJECT NOTICE'})[a.source] || 'ALERT';
+const wxIssued = a => a.group === 'water' && a.source === 'vdh' ? 'Sampled ' + wxDay(a.sampled) + ' by ' :
+  a.sent ? 'Issued ' + wxTime(a.sent).replace(/<\/?i>/g, '') + ' by ' : '';
+const wxDay = t => new Date(t * 1000).toLocaleDateString([], {month: 'short', day: 'numeric'});
+function wqMini(a, w, h) {   // a crop of the lake map (the same picture as the lake map screen) around the sample spot
+  if (a.lat == null || a.lon == null) return '';
+  const R = 156543.03392 / 2 ** 13 / 0.6, mx = (la, lo) => [lo * 20037508.34 / 180, Math.log(Math.tan((90 + la) * Math.PI / 360)) * 6378137];
+  const [cx, cy] = mx(37.118, -79.672), [px, py] = mx(a.lat, a.lon), x = 960 + (px - cx) / R, y = 600 - (py - cy) / R;
+  if (x < 0 || x > 1920 || y < 0 || y > 1200) return '';
+  const k = w / 640;          // shows a third of the lake map's width
+  return `<div class="wqmini" style="width:${w}px;height:${h}px;background-image:url(/lakemap/water.png);background-size:${1920 * k}px ${1200 * k}px;` +
+    `background-position:${w / 2 - x * k}px ${h / 2 - y * k}px"><b></b><span>${esc((a.place || '').toUpperCase())}</span></div>`;
+}
+
 const wxTime = t => { const d = new Date(t * 1000), n = new Date();
   const tm = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/\s?([AP]M)/, '<i> $1</i>');
   if (d.toDateString() === n.toDateString()) return tm;
@@ -4132,13 +4161,28 @@ PAGE = r"""<!doctype html>
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   #wx-pop .todo b { letter-spacing:.1em; font-size:1.8vh; margin-right:.8vw; opacity:.9; }
   /* after it's closed: a small badge in the corner until the warning ends */
-  #wx-chip { position:fixed; left:1vw; bottom:1vh; z-index:58; display:none; align-items:center; gap:.7vw; padding:.6vh 1.1vw .6vh .6vw;
+  #wx-chips { position:fixed; left:1vw; bottom:1vh; z-index:58; display:flex; flex-direction:column-reverse; align-items:flex-start; gap:.9vh; }
+  #wx-chip, #wq-chip { display:none; align-items:center; gap:.7vw; padding:.6vh 1.1vw .6vh .6vw;
     background:#c8102e; color:#fff; border:.25vh solid #fff; border-radius:3vh; font-size:2.1vh; font-weight:700; white-space:nowrap;
     box-shadow:0 .6vh 2vh rgba(0,0,0,.6); animation:chipglow 2.4s infinite; }
-  #wx-chip.show { display:flex; }
-  #wx-chip svg { width:3.6vh; height:3.6vh; flex:none; } #wx-chip small { font-weight:600; opacity:.9; font-size:1.8vh; }
+  #wx-chip.show, #wq-chip.show { display:flex; }
+  #wx-chip svg, #wq-chip svg { width:3.6vh; height:3.6vh; flex:none; } #wx-chip small, #wq-chip small { font-weight:600; opacity:.9; font-size:1.8vh; }
   @keyframes chipglow { 0%,100% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 0 rgba(255,60,60,.7); }
                         50% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 1vh rgba(255,60,60,0); } }
+  /* lake water alerts: algae advisories teal, unusual AEP notices dark with a teal edge */
+  #wq-chip { background:#00808a; animation:chipglow-t 2.4s infinite; } #wq-chip.aep { background:#0b2a30; border-color:#00a3ad; }
+  @keyframes chipglow-t { 0%,100% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 0 rgba(0,200,210,.7); }
+                          50% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 1vh rgba(0,200,210,0); } }
+  #wx-pop.water { background:#00808a; } #wx-pop.aep { background:#0b2a30; border-color:#00a3ad; border-width:.5vh; } #wx-pop.aep .t1 { color:#5fe0e8; }
+  #wx-pop.water.show, #wx-pop.aep.show { animation:appulse-t 1.6s infinite; }
+  @keyframes appulse-t { 0%,100% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 0 rgba(0,200,210,.7); }
+                         50% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 1.6vh rgba(0,200,210,0); } }
+  .wqmini { flex:none; border-radius:1vh; border:.2vh solid rgba(255,255,255,.7); background-color:#0b1622; background-repeat:no-repeat; position:relative; overflow:hidden; }
+  .wqmini b { position:absolute; left:50%; top:50%; width:5vh; height:5vh; margin:-2.5vh 0 0 -2.5vh; border-radius:50%; background:rgba(0,229,255,.35); border:.4vh solid #fff; }
+  .wqmini span { position:absolute; left:.6vw; bottom:.4vh; font-size:1.5vh; font-weight:700; letter-spacing:.08em; color:#fff; text-shadow:0 0 .4vh #000; }
+  #wx-full.water .box, #wx-full.aep .box { border-color:#00a3ad; } #wx-full.water .hd { background:#00808a; } #wx-full.aep .hd { background:#0b2a30; }
+  #wx-full.water .bd h4, #wx-full.aep .bd h4 { color:#5fe0e8; } #wx-full .tabs button.on.water, #wx-full .tabs button.on.aep { background:#00808a; }
+  #wx-full .bd .wqmini { margin:0 0 2vh; }
   /* full NWS text */
   #wx-full { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; }
   #wx-full.show { display:flex; }
@@ -4344,7 +4388,7 @@ PAGE = r"""<!doctype html>
   <div id="ap-info"></div>
   <div class="ap-dir"><div id="ap-arrow"></div><div><div id="ap-hdg"></div><div id="ap-rel"></div></div></div>
   <div class="ap-side"><div id="ap-x">&#10005;</div><div id="ap-more"></div><div class="ap-tap">TAP TO VIEW</div></div></div>
-<div id="wx-pop"></div><div id="wx-chip"></div>
+<div id="wx-pop"></div><div id="wx-chips"><div id="wx-chip"></div><div id="wq-chip"></div></div>
 <div id="wx-full"><div class="box"><div class="hd"></div><div class="tabs"></div><div class="bd"></div><div class="ft"></div></div></div>
 <div class="foot" id="foot"><span id="status"></span></div>
 <div class="screen" id="s-traffic">
@@ -5775,7 +5819,7 @@ addEventListener('resize', () => { if (tActive) tLayout(); });
 function checkAlerts() {
   const box = $('alert-pop');
   const list = (tData ? tData.aircraft : []).filter(a => alerting(a) && unseen(a)).sort((x, y) => x.dist - y.dist);
-  if (SCREENS[idx] === 'traffic' || !list.length) { box.classList.remove('show'); box.dataset.hex = ''; return; }
+  if (SCREENS[idx] === 'traffic' || !list.length) { box.classList.remove('show'); box.dataset.hex = ''; box.style.top = ''; return; }
   const a = list[0], heli = isHeli(a), mil = a.kind === 'military';
   const fg = mil ? '#fff' : '#111', bg = mil ? '#4b5320' : '#ffd400';   // military olive drab, helicopters yellow
   box.classList.toggle('mil', mil); box.classList.toggle('heli', !mil);
@@ -5831,48 +5875,57 @@ var wxLabel = TRAF.label;
 __WXJS__
 var wxList = [], wxSeen = {};          // key -> time closed or tapped (kept across reloads; a warning stays closed)
 try { wxSeen = JSON.parse(localStorage.getItem('lw-wxseen') || '{}'); } catch (e) {}
-const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.now() - wxSeen[x] > 4 * 86400e3) delete wxSeen[x];
+const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.now() - wxSeen[x] > 4 * 86400e3 && !wxList.some(a => a.key === x)) delete wxSeen[x];
   try { localStorage.setItem('lw-wxseen', JSON.stringify(wxSeen)); } catch (e) {} };
 function wxRender() {
   const now = Date.now() / 1000, live = wxList.filter(a => !a.ends || a.ends > now);
-  const fresh = live.filter(a => !wxSeen[a.key]), box = $('wx-pop'), chip = $('wx-chip');
+  const fresh = live.filter(a => !wxSeen[a.key]), box = $('wx-pop');
   if (fresh.length) {
-    const a = fresh[0], soon = a.starts && a.starts > now + 300;
+    const a = fresh[0], g = wxGrp(a), soon = a.starts && a.starts > now + 300;
     box.dataset.key = a.key;
-    const info = [soon ? ['STARTS', wxTime(a.starts)] : null, a.ends ? ['UNTIL', wxTime(a.ends)] : null,
+    box.classList.toggle('water', g === 'water'); box.classList.toggle('aep', g === 'aep');
+    const map = g === 'water' ? wqMini(a, Math.round(innerHeight * .30), Math.round(innerHeight * .19)) : '';
+    const info = g === 'aep' ? [['POSTED', wxTime(a.posted)]] :
+                 g === 'water' ? (map ? [] : [['SAMPLED', wxDay(a.sampled)]]) :
+                 [soon ? ['STARTS', wxTime(a.starts)] : null, a.ends ? ['UNTIL', wxTime(a.ends)] : null,
                   a.ends && !soon ? ['ENDS IN', wxLeft(a.ends)] : null].filter(Boolean);
-    box.innerHTML = `<div class="row"><div class="ic">${wxIcon(a)}</div><div class="tt"><div class="t1">${a.source === 'nws' ? 'NATIONAL WEATHER SERVICE' : 'WEATHER STATION'}</div>` +
-      `<div class="t2">${esc(a.event)}</div><div class="t3">${esc(a.area)}${wxWhere(a)}</div></div>` +
+    box.innerHTML = `<div class="row"><div class="ic">${wxIcon(a)}</div><div class="tt"><div class="t1">${wxSrc(a)}</div>` +
+      `<div class="t2">${esc(a.event)}</div><div class="t3">${map ? 'Sampled ' + wxDay(a.sampled) + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</div></div>` + map +
       (info.length ? `<div class="info">${info.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>` : '') +
       `<div class="side"><div class="wx-x">&#10005;</div><div class="more">${fresh.length > 1 ? `+${fresh.length - 1} more` : ''}</div><div class="tap">TAP TO READ ALL</div></div></div>` +
       (a.todo || a.what ? `<div class="todo"><b>${a.todo ? 'WHAT TO DO' : 'WHAT'}</b>${esc(a.todo || a.what)}</div>` : '');
     box.classList.add('show');
   } else { box.classList.remove('show'); box.dataset.key = ''; }
   const closed = live.filter(a => wxSeen[a.key]);
-  if (closed.length && !fresh.length) {
-    const a = closed[0];
+  for (const [id, mine] of [['wx-chip', a => wxGrp(a) === 'wx'], ['wq-chip', a => wxGrp(a) !== 'wx']]) {   // one badge each
+    const chip = $(id), list = fresh.length ? [] : closed.filter(mine), a = list[0];
+    if (!a) { chip.classList.remove('show'); continue; }
     chip.dataset.key = a.key;
-    chip.innerHTML = `${wxIcon(a)}<span>${esc(a.event)}</span>${a.ends ? `<small>until ${wxTime(a.ends).replace(/<\/?i>/g, '')}</small>` : ''}${closed.length > 1 ? `<small>+${closed.length - 1}</small>` : ''}`;
+    chip.classList.toggle('aep', wxGrp(a) === 'aep');
+    const sub = a.group === 'water' ? (a.place || '') : a.ends ? 'until ' + wxTime(a.ends).replace(/<\/?i>/g, '') : '';
+    chip.innerHTML = `${wxIcon(a)}<span>${esc(a.event)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}${list.length > 1 ? `<small>+${list.length - 1}</small>` : ''}`;
     chip.classList.add('show');
-  } else chip.classList.remove('show');
+  }
   if ($('wx-full').classList.contains('show')) wxFull($('wx-full').dataset.key);
   wxStack();
 }
 function wxStack() {   // an aircraft pop-up sits under a weather pop-up
   const w = $('wx-pop'), ap = $('alert-pop');
-  ap.style.top = w.classList.contains('show') ? `calc(${w.offsetHeight}px + 3.5vh)` : '';
+  ap.style.top = w.classList.contains('show') && ap.classList.contains('show') ? `calc(${w.offsetHeight}px + 3.5vh)` : '';   // (a hidden one stays tucked away above the screen)
 }
 function wxFull(key) {
   const now = Date.now() / 1000, live = wxList.filter(a => !a.ends || a.ends > now);
   const a = live.find(x => x.key === key) || live[0], f = $('wx-full');
   if (!a) { f.classList.remove('show'); return; }
   f.dataset.key = a.key;
+  const g = wxGrp(a); f.classList.toggle('water', g === 'water'); f.classList.toggle('aep', g === 'aep');
   const box = f.querySelector('.box');
-  box.querySelector('.hd').innerHTML = `<div class="ic">${wxIcon(a)}</div><div><h2>${esc(a.event)}</h2><div class="s">${a.ends ? 'Until ' + wxTime(a.ends).replace(/<\/?i>/g, '') + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</div></div><div class="wx-x">&#10005;</div>`;
-  box.querySelector('.tabs').innerHTML = live.length > 1 ? live.map(x => `<button data-k="${esc(x.key)}" class="${x.key === a.key ? 'on' : ''}">${esc(x.event)}</button>`).join('') : '';
+  const when = a.group === 'water' ? (a.sampled ? 'Sampled ' + wxDay(a.sampled) + ' \u00B7 ' : '') : a.ends ? 'Until ' + wxTime(a.ends).replace(/<\/?i>/g, '') + ' \u00B7 ' : '';
+  box.querySelector('.hd').innerHTML = `<div class="ic">${wxIcon(a)}</div><div><h2>${esc(a.event)}</h2><div class="s">${when}${esc(a.area)}${wxWhere(a)}</div></div><div class="wx-x">&#10005;</div>`;
+  box.querySelector('.tabs').innerHTML = live.length > 1 ? live.map(x => `<button data-k="${esc(x.key)}" class="${x.key === a.key ? 'on ' : ''}${wxGrp(x)}">${esc(x.event)}</button>`).join('') : '';
   box.querySelector('.tabs').style.display = live.length > 1 ? '' : 'none';
-  box.querySelector('.bd').innerHTML = wxParas(a);
-  box.querySelector('.ft').innerHTML = `<span>${a.sent ? 'Issued ' + wxTime(a.sent).replace(/<\/?i>/g, '') + ' by ' : ''}${esc(a.sender)}</span><span>Tap \u2715 to close</span>`;
+  box.querySelector('.bd').innerHTML = (g === 'water' ? wqMini(a, Math.round(innerHeight * .5), Math.round(innerHeight * .32)) : '') + wxParas(a);
+  box.querySelector('.ft').innerHTML = `<span>${wxIssued(a)}${esc(a.sender)}</span><span>Tap \u2715 to close</span>`;
   f.classList.add('show');
 }
 async function wxPoll() {
@@ -5888,7 +5941,7 @@ $('wx-pop').addEventListener('click', e => {
   if (!e.target.closest('.wx-x')) wxFull(k);
   wxRender();
 });
-$('wx-chip').addEventListener('click', e => { e.stopPropagation(); touched(); wxFull($('wx-chip').dataset.key); });
+for (const id of ['wx-chip', 'wq-chip']) $(id).addEventListener('click', e => { e.stopPropagation(); touched(); wxFull($(id).dataset.key); });
 $('wx-full').addEventListener('click', e => {
   e.stopPropagation(); touched();
   const t = e.target.closest('.tabs button');
@@ -6186,6 +6239,13 @@ PHONE_PAGE = r"""<!doctype html>
   #wxalert.slim svg { width:26px; height:26px; } #wxalert.slim .s { flex:1; font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #wxalert.slim .s small { font-weight:600; opacity:.9; font-size:13px; margin-left:6px; }
   .wxt h4 { margin:12px 0 2px; font-size:12px; letter-spacing:.12em; color:#ff8a9a; } .wxt p { margin:0 0 10px; }
+  /* lake water alerts: algae advisories teal, unusual AEP notices dark with a teal edge */
+  #wxalert.water { background:#00808a; } #wxalert.aep { background:#0b2a30; border-color:#00a3ad; } #wxalert.aep .t div:first-child { color:#5fe0e8; }
+  .wxhd.water { background:#00808a; } .wxhd.aep { background:#0b2a30; } .wxt.water h4 { color:#5fe0e8; }
+  .wxtabs button.on.water, .wxtabs button.on.aep { background:#00808a; }
+  .wqmini { border-radius:10px; border:1px solid rgba(255,255,255,.6); background-color:#0b1622; background-repeat:no-repeat; position:relative; overflow:hidden; margin:0 auto 10px; }
+  .wqmini b { position:absolute; left:50%; top:50%; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; background:rgba(0,229,255,.35); border:3px solid #fff; }
+  .wqmini span { position:absolute; left:8px; bottom:4px; font-size:11px; font-weight:700; letter-spacing:.08em; color:#fff; text-shadow:0 0 3px #000; }
   .wxhd { background:#c8102e; color:#fff; margin:-18px -16px 10px; padding:16px 56px 12px 16px; border-radius:22px 22px 0 0; text-transform:none; letter-spacing:0; line-height:1.3; }
   .wxhd b { display:block; font-size:22px; } .wxhd span { font-size:13px; font-weight:600; }
   .wxtabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; } .wxtabs button { font:inherit; font-size:12px; font-weight:700; color:#ffb3bd;
@@ -7188,7 +7248,7 @@ var wxLabel = CFG.label;
 __WXJS__
 var wxList = [], wxSeen = {};
 try { wxSeen = JSON.parse(localStorage.getItem('lw-wxseen') || '{}'); } catch (e) {}
-const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.now() - wxSeen[x] > 4 * 86400e3) delete wxSeen[x];
+const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.now() - wxSeen[x] > 4 * 86400e3 && !wxList.some(a => a.key === x)) delete wxSeen[x];
   try { localStorage.setItem('lw-wxseen', JSON.stringify(wxSeen)); } catch (e) {} };
 const wxT = t => wxTime(t).replace(/<\/?i>/g, '');
 const wxLive = () => wxList.filter(a => !a.ends || a.ends > Date.now() / 1000);
@@ -7197,24 +7257,29 @@ function wxRender() {
   const a = fresh[0] || live[0];
   if (!a) { box.className = ''; box.dataset.key = ''; return; }
   box.dataset.key = a.key;
+  const g = wxGrp(a), cls = g === 'wx' ? '' : ' ' + g;
   if (fresh.length) {
     const soon = a.starts && a.starts > Date.now() / 1000 + 300;
-    box.className = 'on';
-    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="t"><div>${a.source === 'nws' ? 'NATIONAL WEATHER SERVICE' : 'WEATHER STATION'}${fresh.length > 1 ? ` \u00B7 +${fresh.length - 1}` : ''}</div>` +
-      `<div>${esc(a.event)}</div><div>${soon ? 'Starts ' + wxT(a.starts) + ' \u00B7 ' : ''}${a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</div></div><div class="ax">\u2715</div></div>` +
+    const when = g === 'aep' ? 'Posted ' + wxT(a.posted) + ' \u00B7 ' : g === 'water' ? 'Sampled ' + wxDay(a.sampled) + ' \u00B7 ' :
+      (soon ? 'Starts ' + wxT(a.starts) + ' \u00B7 ' : '') + (a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : '');
+    box.className = 'on' + cls;
+    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="t"><div>${wxSrc(a, true)}${fresh.length > 1 ? ` \u00B7 +${fresh.length - 1}` : ''}</div>` +
+      `<div>${esc(a.event)}</div><div>${when}${esc(a.area)}${wxWhere(a)}</div></div><div class="ax">\u2715</div></div>` +
       (a.todo || a.what ? `<div class="todo"><b>${a.todo ? 'WHAT TO DO' : 'WHAT'}</b>${esc(a.todo || a.what)}</div>` : '');
   } else {
-    box.className = 'on slim';
-    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="s">${esc(a.event)}${a.ends ? `<small>until ${wxT(a.ends)}</small>` : ''}${live.length > 1 ? `<small>+${live.length - 1}</small>` : ''}</div><div>\u203A</div></div>`;
+    box.className = 'on slim' + cls;
+    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="s">${esc(a.event)}${a.group === 'water' ? (a.place ? `<small>${esc(a.place)}</small>` : '') : a.ends ? `<small>until ${wxT(a.ends)}</small>` : ''}${live.length > 1 ? `<small>+${live.length - 1}</small>` : ''}</div><div>\u203A</div></div>`;
   }
   if (bxKind && bxKind.startsWith('wx:') && $('bx-back').classList.contains('show')) bxFill();
 }
 function wxFill(key) {
   const live = wxLive(), a = live.find(x => x.key === key) || live[0];
   if (!a) { $('bx-back').classList.remove('show'); bxKind = null; return; }
-  $('bx-title').innerHTML = `<div class="wxhd"><b>${esc(a.event)}</b><span>${a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</span></div>`;
-  $('bx-body').innerHTML = (live.length > 1 ? `<div class="wxtabs">${live.map(x => `<button data-k="${esc(x.key)}" class="${x.key === a.key ? 'on' : ''}">${esc(x.event)}</button>`).join('')}</div>` : '') +
-    `<div class="wxt">${wxParas(a)}<p style="color:#8aa0b8;font-size:13px">${a.sent ? 'Issued ' + wxT(a.sent) + ' by ' : ''}${esc(a.sender)}</p></div>`;
+  const g = wxGrp(a), when = a.group === 'water' ? (a.sampled ? 'Sampled ' + wxDay(a.sampled) + ' \u00B7 ' : '') : a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : '';
+  $('bx-title').innerHTML = `<div class="wxhd ${g}"><b>${esc(a.event)}</b><span>${when}${esc(a.area)}${wxWhere(a)}</span></div>`;
+  $('bx-body').innerHTML = (live.length > 1 ? `<div class="wxtabs">${live.map(x => `<button data-k="${esc(x.key)}" class="${x.key === a.key ? 'on ' : ''}${wxGrp(x)}">${esc(x.event)}</button>`).join('')}</div>` : '') +
+    (g === 'water' ? wqMini(a, Math.min(innerWidth - 40, 360), 200) : '') +
+    `<div class="wxt ${g}">${wxParas(a)}<p style="color:#8aa0b8;font-size:13px">${wxIssued(a)}${esc(a.sender)}</p></div>`;
 }
 function wxOpen(key) { wxMark(key); bxKind = 'wx:' + key; bxFill(); $('bx-back').classList.add('show'); wxRender(); }
 $('wxalert').addEventListener('click', e => {
@@ -7233,7 +7298,7 @@ async function pushUI() {
   $('pushon').style.display = sub ? 'none' : ''; $('pushtest').style.display = sub ? '' : 'none'; $('pushoff').style.display = sub ? '' : 'none';
   if (!pushOK) $('pushmsg').textContent = standalone ? 'This phone does not support notifications (iOS 16.4 or newer is needed).'
     : 'To get alerts, add Lakewatch to your Home Screen first (Share \u2192 Add to Home Screen), then open it from there.';
-  else if (sub) $('pushmsg').textContent = `Alerts are on for this phone: weather warnings, and helicopters and military aircraft within ${CFG.alertNm} NM.`;
+  else if (sub) $('pushmsg').textContent = `Alerts are on for this phone: weather warnings, lake water alerts, and helicopters and military aircraft within ${CFG.alertNm} NM.`;
   else if (Notification.permission === 'denied') $('pushmsg').textContent = 'Notifications are blocked. Turn them on in Settings \u2192 Notifications \u2192 Lakewatch.';
   $('pushon').disabled = !pushOK;
 }
@@ -7646,6 +7711,97 @@ def station_alerts():
     return out
 
 
+# ------------------------------------------------------------ lake water alerts ---
+# VDH harmful algae advisories (sampled May to October) and AEP notices that aren't the routine daily report.
+# They ride along with the weather warnings (same pop-up, badge and phone push) but show in teal.
+HAB_STATUS = {"Advisory": ("Harmful Algae Advisory", "Algae toxins at unsafe levels",
+                           "Don\u2019t swim or wade in this part of the lake. Keep dogs out of the water. Rinse off if you touch it."),
+              "Mat": ("Algal Mat Alert", "Algal mats found",
+                      "Keep children and dogs away from the mats and the shoreline near them. Don\u2019t touch or handle them.")}
+HAB_ADVICE = ("VDH advises people and pets to avoid contact with the water in the advisory area until algae and toxin levels "
+              "return to acceptable levels. See a doctor if you or your pet have symptoms after contact, and call the VDH HAB "
+              "hotline at (888) 238-6154. Fish from the area should be cleaned well, with the guts discarded.")
+AEP_ROUTINE = re.compile(r"^\s*As of \d{1,2}:\d{2} this morning", re.I)
+_hab_url = [HAB_POINTS_URL, 0]   # layer address, when it was last looked up
+
+
+def hab_layer():
+    if time.time() - _hab_url[1] > 86400:
+        try:
+            wm = json.loads(http(HAB_WEBMAP_URL))
+            lyrs = list(wm.get("operationalLayers") or [])
+            for l in list(lyrs):
+                lyrs += l.get("layers") or []
+            for l in lyrs:
+                u, t = l.get("url") or "", l.get("title") or ""
+                if "HAB" in u and "Point" in t and re.search(r"/FeatureServer/\d+$", u):
+                    _hab_url[0] = u
+                    break
+        except Exception as e:
+            print(f"HAB map lookup: {e}", flush=True)
+        _hab_url[1] = time.time()
+    return _hab_url[0]
+
+
+def hab_alerts():
+    w, s, e, n = HAB_BOX
+    q = urllib.parse.urlencode({"where": "1=1", "geometry": f"{w},{s},{e},{n}", "geometryType": "esriGeometryEnvelope",
+                                "inSR": 4326, "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "outSR": 4326, "f": "json"})
+    data = json.loads(http(hab_layer() + "/query?" + q))
+    if "error" in data:
+        raise RuntimeError(data["error"].get("message", "query failed"))
+    latest = {}
+    for f in data.get("features", []):
+        a, g = f.get("attributes") or {}, f.get("geometry") or {}
+        site = a.get("DEQID") or a.get("WaterbodyName") or ""
+        if a.get("SampleDate") and (site not in latest or a["SampleDate"] > latest[site][0]["SampleDate"]):
+            latest[site] = (a, g)
+    out, now = [], time.time()
+    for site, (a, g) in latest.items():
+        st = HAB_STATUS.get(a.get("AdvisoryStatus"))
+        t = a["SampleDate"] / 1000
+        if not st or now - t > 150 * 86400:        # an advisory left on the map long after sampling stopped is old news
+            continue
+        name = re.sub(r"^#[\d/ ]+", "", a.get("WaterbodyName") or "").strip()
+        name = re.sub(r"\bSmith Mtn\b", "Smith Mountain", name)
+        m = re.match(r"(.*?)\s*\((.+)\)$", name)
+        place = m.group(2) if m else name
+        area = f"{m.group(1)}, {m.group(2)}" if m else name
+        day = datetime.fromtimestamp(t).strftime("%b %-d")
+        out.append({"key": f"hab-{site}-{a.get('AdvisoryStatus')}", "group": "water", "source": "vdh", "kind": "algae",
+                    "event": st[0], "area": area, "place": place, "here": None, "starts": t, "ends": None, "sent": t,
+                    "lat": g.get("y"), "lon": g.get("x"), "sampled": t,
+                    "what": f"{st[1]} (sampled {day}).", "todo": st[2], "headline": st[0],
+                    "text": f"Virginia Department of Health water sampling at {area}, {day}:\n\n"
+                            f"RESULT...{a.get('SampleResult') or st[1]}.\n\nSTATUS...{st[1]}.",
+                    "instruction": HAB_ADVICE, "sender": "Virginia Dept. of Health"})
+    return out
+
+
+def aep_notices():
+    out, now = [], time.time()
+    for r in json.loads(http(SMLPLUS_ALERTS_URL)) or []:
+        text = (r.get("alert_text") or "").strip()
+        if "AEP" not in (r.get("post_source") or "") or not text or AEP_ROUTINE.match(text):
+            continue
+        try:
+            t = datetime.strptime(r.get("Last_Updated") or "", "%Y-%m-%d %H:%M:%S").replace(tzinfo=LAKE_TZ).timestamp()
+        except ValueError:
+            continue
+        if now - t > 48 * 3600:
+            continue
+        low = text.lower()
+        event = ("High Water Notice" if re.search(r"high water|flood|spill", low) else
+                 "Drawdown Notice" if re.search(r"drawdown|draw down|lower(ing|ed)? the lake", low) else "AEP Lake Notice")
+        first = re.split(r"(?<=[.!?])\s+", text)[0]
+        out.append({"key": "aep-" + re.sub(r"\D", "", r["Last_Updated"]), "group": "water", "source": "aep", "kind": "aep",
+                    "event": event, "area": first if len(first) <= 110 else first[:107].rstrip() + "\u2026",
+                    "here": None, "starts": t, "ends": t + 48 * 3600, "sent": t, "posted": t,
+                    "what": "", "todo": "", "headline": event, "text": text, "instruction": "",
+                    "sender": r.get("post_source") or "AEP"})
+    return out
+
+
 def wx_alerts():
     with _lock:
         return dict(_wxalerts)
@@ -7657,6 +7813,7 @@ WX_PUSHED_FILE = DATA_DIR / "wx_pushed.json"
 def wx_alert_loop():
     global _wxalerts
     nws, nws_at, err = [], 0, None
+    hab, hab_at, aep, aep_at = [], 0, [], 0
     try:                                # warnings already sent to phones (so a restart doesn't send them again)
         _wx_pushed.update(json.loads(WX_PUSHED_FILE.read_text()))
     except Exception:
@@ -7676,7 +7833,20 @@ def wx_alert_loop():
         except Exception as e:
             print(f"station alerts: {e}", flush=True)
             local = []
-        alerts = nws + local
+        if WATER_ALERTS and now - hab_at >= 3 * 3600:      # VDH posts sample results a few times a week in season
+            try:
+                hab = hab_alerts()
+            except Exception as e:
+                print(f"algae advisories: {e}", flush=True)
+            hab_at = now
+        if WATER_ALERTS and now - aep_at >= 30 * 60:
+            try:
+                aep = aep_notices()
+            except Exception as e:
+                print(f"AEP notices: {e}", flush=True)
+            aep_at = now
+        aep = [a for a in aep if a["ends"] > now]
+        alerts = nws + local + (hab + aep if WATER_ALERTS else [])
         with _lock:
             _wxalerts = {"alerts": alerts, "checked": nws_at, "error": err}
         if PHONE_PORT and alerts and push_subs():
@@ -7694,7 +7864,8 @@ def wx_alert_loop():
                               (f". {a['todo']}" if a.get("todo") else ""), "tag": "wx-" + a["key"], "url": "/?wx=" + a["key"]})
                 except Exception as e:
                     print(f"weather push: {e}", flush=True)
-        for k in [k for k, t in _wx_pushed.items() if now - t > 3 * 86400]:
+        live = {a["key"] for a in alerts}             # an algae advisory can last weeks: one push, not one every 3 days
+        for k in [k for k, t in _wx_pushed.items() if now - t > 3 * 86400 and k not in live]:
             del _wx_pushed[k]
         time.sleep(20)
 

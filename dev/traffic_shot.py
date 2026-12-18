@@ -15,6 +15,7 @@ L._status = {"level_ft":793.36,"direction":"rising","rate_ft_per_hr":0.03,"readi
 L.ALERT_RANGE_NM = 0; L.updater_loop = lambda: None; L.STATUS_FILE = L.DATA_DIR/"none.json"; L.station_load = lambda: None
 L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0
 L.wx_alert_loop = lambda: None; import wx_alerts_fake; L._wxalerts = wx_alerts_fake.build(os.environ["WXALERTS"]) if os.environ.get("WXALERTS") else {"alerts": []}
+if os.environ.get("WATER"): L._wxalerts["alerts"] += wx_alerts_fake.water(os.environ["WATER"])
 L.flow_loop = lambda: None; L._flow = {} if os.environ.get("NOFLOW") else flow_fake.build()
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 H0 = (37.19986, -79.77435)

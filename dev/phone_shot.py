@@ -28,6 +28,7 @@ L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0; L.PHONE_PIN = "4321"; L.stock_prefet
 L.get_traffic = lambda: data
 import wx_alerts_fake; L.wx_alert_loop = lambda: None
 L._wxalerts = wx_alerts_fake.build(os.environ["WXALERTS"]) if os.environ.get("WXALERTS") else {"alerts": []}
+if os.environ.get("WATER"): L._wxalerts["alerts"] += wx_alerts_fake.water(os.environ["WATER"])
 L.get_aircraft_details = lambda *a, **k: det
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 from playwright.sync_api import sync_playwright
