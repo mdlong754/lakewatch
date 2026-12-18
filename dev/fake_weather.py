@@ -44,6 +44,7 @@ def build(now_str="2026-11-17T15:45", rain_hours=(), past_days=31, code_now=0, c
     return {"current": cur, "minutely_15": M, "hourly": H, "daily": D}
 
 
+FAKE_NORMALS = [3.0, 2.9, 3.6, 3.4, 4.0, 3.8, 4.1, 3.6, 3.9, 3.1, 3.2, 3.2]   # stands in for lakewatch.rain_normals()
 FAKE_RAIN = [2.1, 3.4, 2.6, 1.9, 3.8, 2.2, 4.6, 1.5, 1.2, 1.4, 2.1, 0.6]
 def fake_rain_months(start, cutoff):
     """Made-up monthly rain, standing in for lakewatch.rain_by_month (the Rain pop-up's chart)."""

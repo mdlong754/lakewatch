@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter
 out = sys.argv[1]; sel = sys.argv[2] if len(sys.argv) > 2 else ""; rng = sys.argv[3] if len(sys.argv) > 3 else "10"; flt = sys.argv[4] if len(sys.argv) > 4 else ""
 L.http_json = lambda url, params: []
 L.year_rain_before = lambda y, c: 27.4
-L.rain_by_month = F.fake_rain_months
+L.rain_by_month = F.fake_rain_months; L.rain_normals = lambda: F.FAKE_NORMALS
 L._status = {"level_ft":793.36,"direction":"rising","rate_ft_per_hr":0.03,"reading_time":time.strftime("%Y-%m-%dT%H:%M:00"),
   "full_pond_ft":795.0,"water_temp_f":48.2,"water_temp_delta":-0.1,"water_temp_time":time.strftime("%Y-%m-%dT%H:%M:00", time.localtime(time.time()-31*3600)),"chart_version":"1","weather": L.summarize_weather(F.build())}
 L.ALERT_RANGE_NM = 0; L.updater_loop = lambda: None; L.STATUS_FILE = L.DATA_DIR/"none.json"; L.station_load = lambda: None

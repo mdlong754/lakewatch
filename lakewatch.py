@@ -449,6 +449,8 @@ ARCHIVE_API = "https://archive-api.open-meteo.com/v1/archive"
 HPA_TO_INHG = 0.0295300
 RAIN_ARCHIVE_FILE = DATA_DIR / "rain_archive.json"
 RAIN_MONTHS_FILE = DATA_DIR / "rain_months.json"
+RAIN_NORMALS_FILE = DATA_DIR / "rain_normals.json"
+_normals_tried = 0.0
 
 COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
@@ -550,6 +552,34 @@ def rain_by_month(start, cutoff):
     for day, v in zip(data["daily"]["time"], data["daily"]["precipitation_sum"]):
         months[day[:7]] = months.get(day[:7], 0.0) + (v or 0)
     RAIN_MONTHS_FILE.write_text(json.dumps({"start": start.isoformat(), "through": cutoff.isoformat(), "months": months}))
+    return months
+
+
+def rain_normals():
+    """Average rain for each month (Jan..Dec, inches) over the last 30 full years (in 2026: 1996-2025),
+    from Open-Meteo's archive. Fetched once a year, in January, when a new year is finished;
+    after a failure, tried again 6 hours later."""
+    global _normals_tried
+    last = date.today().year - 1
+    years = f"{last - 29}-{last}"
+    try:
+        cached = json.loads(RAIN_NORMALS_FILE.read_text())
+        if cached.get("years") == years:
+            return cached["months"]
+    except Exception:
+        cached = None
+    if time.time() - _normals_tried < 6 * 3600:
+        return cached["months"] if cached else None      # last year's averages until the new ones load
+    _normals_tried = time.time()
+    data = http_json(ARCHIVE_API, {
+        "latitude": WEATHER_LAT, "longitude": WEATHER_LON, "daily": "precipitation_sum",
+        "precipitation_unit": "inch", "timezone": "America/New_York",
+        "start_date": f"{last - 29}-01-01", "end_date": f"{last}-12-31"})
+    tot = [0.0] * 12
+    for day, v in zip(data["daily"]["time"], data["daily"]["precipitation_sum"]):
+        tot[int(day[5:7]) - 1] += v or 0
+    months = [round(t / 30, 2) for t in tot]
+    RAIN_NORMALS_FILE.write_text(json.dumps({"years": years, "months": months}))
     return months
 
 
@@ -667,6 +697,13 @@ def summarize_weather(d):
     except Exception as e:
         print(f"monthly rain archive failed: {e}", flush=True)
         rain_months = []
+    try:
+        normals = rain_normals()
+        if normals and rain_months:
+            for rm in rain_months:
+                rm["avg"] = normals[int(rm["m"][5:]) - 1]
+    except Exception as e:
+        print(f"rain averages failed: {e}", flush=True)
 
     # barometer
     slp = cur["pressure_msl"] * HPA_TO_INHG
@@ -4611,18 +4648,27 @@ function rainPop(R, narrow) {   // narrow: the phone, where the chart needs bigg
     s += `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1f3a58" stroke-width="2"/><text x="${W + 10}" y="${Y(v) + 7}" fill="#6f8aa8" font-size="22">${v}"</text>`;
   M.forEach((m, i) => {
     const v = m.in || 0, x = i * bw + bw * .18, w = bw * .64, last = i === M.length - 1, lab = MONTH_NAMES[+m.m.slice(5) - 1].slice(0, 3);
+    const inside = m.avg != null && Math.abs(Y(v) - 22 - Y(m.avg)) < 30 && bot - Y(v) > 50;   // keep the number clear of the average line
     s += `<rect x="${x}" y="${Y(v)}" width="${w}" height="${Math.max(0, bot - Y(v))}" rx="8" fill="#4ea4ff" opacity="${last ? .55 : 1}"/>` +
-         `<text x="${x + w / 2}" y="${Y(v) - 12}" text-anchor="middle" fill="#fff" font-size="28" font-weight="700">${v.toFixed(1)}</text>` +
+         `<text x="${x + w / 2}" y="${inside ? Y(v) + 34 : Y(v) - 12}" text-anchor="middle" fill="${inside ? '#0d1b2c' : '#fff'}" font-size="28" font-weight="700">${v.toFixed(1)}</text>` +
          `<text x="${x + w / 2}" y="${bot + 36}" text-anchor="middle" fill="${last ? '#ffd23a' : '#d6e6ff'}" font-size="26">${lab}</text>`;
     if (last) s += `<text x="${x + w / 2}" y="${bot + 62}" text-anchor="middle" fill="#ffd23a" font-size="20">so far</text>`;
   });
+  const hasAvg = M.every(m => m.avg != null);
+  if (hasAvg) {   // the long-term average for each month, as a dotted line across the bars
+    const pts = M.map((m, i) => [i * bw + bw / 2, Y(m.avg)]);
+    s += `<polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"/>` +
+         pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7" fill="#0d1b2c" stroke="#fff" stroke-width="4"/>`).join('');
+  }
   const whole = M.slice(0, -1), wet = whole.reduce((a, b) => (b.in || 0) > (a.in || 0) ? b : a, whole[0] || M[0]),
         dry = whole.reduce((a, b) => (b.in || 0) < (a.in || 0) ? b : a, whole[0] || M[0]);
   const nm = m => MONTH_NAMES[+m.m.slice(5) - 1].slice(0, 3), cur = M[M.length - 1];
   return `<div class="bx-top"><span class="bx-big">${tot.toFixed(1)}"</span><span class="bx-u">in the last 12 months</span></div>` +
     `<svg class="bx-chart" viewBox="0 0 ${W + 60} 432">${s}</svg>` +
     `<div class="bx-two"><div class="bx-note bx-l">Wettest: <b>${nm(wet)} ${fx(wet.in, 1)}"</b> &middot; Driest: <b>${nm(dry)} ${fx(dry.in, 1)}"</b></div>` +
-    `<div class="bx-note bx-l bx-rt">${MONTH_NAMES[+cur.m.slice(5) - 1]} so far: <b style="color:#ffd23a">${fx(cur.in, 1)}"</b></div></div>`;
+    `<div class="bx-note bx-l bx-rt">${MONTH_NAMES[+cur.m.slice(5) - 1]} so far: <b style="color:#ffd23a">${fx(cur.in, 1)}"</b>` +
+    (hasAvg ? ` &middot; average <b>${fx(cur.avg, 1)}"</b>` : '') + '</div></div>' +
+    (hasAvg ? '<div class="bx-note bx-l"><b>&middot; &middot; &#9675; &middot; &middot;</b> average for that month</div>' : '');
 }
 const UVCOLOR = {Low: '#5fd35f', Moderate: '#ffe600', High: '#ff9a1f', 'Very High': '#ff4b4b', Extreme: '#b46cff'};
 function renderWeather(W) {

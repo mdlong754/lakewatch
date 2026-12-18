@@ -8,7 +8,7 @@ import lakewatch as L, fake_weather as F
 exec(open(os.path.join(HERE, "traffic_data.py")).read())   # defines data, det, PHOTO, tile
 L.http_json = lambda url, params: []
 L.year_rain_before = lambda y, c: 27.4
-L.rain_by_month = F.fake_rain_months
+L.rain_by_month = F.fake_rain_months; L.rain_normals = lambda: F.FAKE_NORMALS
 import metar_fake, flow_fake, lakemap_fake, random
 random.seed(4); _now = time.time() // 3600 * 3600; _pts = []
 for h in range(366 * 24, -1, -1):     # a made-up year of hourly levels (summer drought, autumn refill)
