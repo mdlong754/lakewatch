@@ -4141,25 +4141,25 @@ PAGE = r"""<!doctype html>
   @keyframes appulse-o { 0%,100% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 0 rgba(140,150,70,.8); }
                          50% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 1.6vh rgba(140,150,70,0); } }
   /* weather warning pop-up (NWS, lightning, freeze): stays until tapped or closed */
-  #wx-pop { position:fixed; left:50%; top:2vh; transform:translate(-50%,-160%); z-index:62; width:93vw; padding:1.4vh 1.6vw;
+  :is(#wx-pop, #wq-pop) { position:fixed; left:50%; top:2vh; transform:translate(-50%,-160%); z-index:62; width:93vw; padding:1.4vh 1.6vw;
     background:#c8102e; color:#fff; border:.35vh solid #fff; border-radius:1.6vh; box-shadow:0 1vh 4vh rgba(0,0,0,.6); transition:transform .35s; }
-  #wx-pop.show { transform:translate(-50%,0); animation:appulse 1.6s infinite; }
-  #wx-pop .row { display:flex; align-items:center; gap:1.8vw; }
-  #wx-pop .ic { width:10vh; height:10vh; flex:none; } #wx-pop .ic svg { width:100%; height:100%; }
-  #wx-pop .tt { flex:1; min-width:0; }
-  #wx-pop .t1 { font-size:2.1vh; font-weight:800; letter-spacing:.12em; white-space:nowrap; }
-  #wx-pop .t2 { font-size:4.4vh; font-weight:800; line-height:1.12; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #wx-pop .t3 { font-size:2.2vh; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #wx-pop .info { display:flex; gap:2vw; flex:none; padding-right:1.6vw; border-right:.2vh solid rgba(255,255,255,.45); }
-  #wx-pop .info small { display:block; font-size:1.6vh; letter-spacing:.14em; font-weight:700; opacity:.85; }
-  #wx-pop .info b { display:block; font-size:3.6vh; font-weight:800; line-height:1.15; white-space:nowrap; }
-  #wx-pop .info i { font-style:normal; font-size:2.2vh; font-weight:600; }
-  #wx-pop .side { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:.6vh; }
-  #wx-pop .wx-x { width:5.5vh; height:5.5vh; line-height:5.5vh; text-align:center; font-size:3vh; border-radius:50%; background:rgba(0,0,0,.3); border:.2vh solid rgba(255,255,255,.7); }
-  #wx-pop .more { font-size:1.8vh; font-weight:700; } #wx-pop .tap { font-size:1.6vh; letter-spacing:.12em; opacity:.85; }
-  #wx-pop .todo { margin-top:1.2vh; padding:1vh 1.2vw; background:rgba(0,0,0,.25); border-radius:1vh; font-size:2.6vh; font-weight:600; line-height:1.3;
+  :is(#wx-pop, #wq-pop).show { transform:translate(-50%,0); animation:appulse 1.6s infinite; }
+  :is(#wx-pop, #wq-pop) .row { display:flex; align-items:center; gap:1.8vw; }
+  :is(#wx-pop, #wq-pop) .ic { width:10vh; height:10vh; flex:none; } :is(#wx-pop, #wq-pop) .ic svg { width:100%; height:100%; }
+  :is(#wx-pop, #wq-pop) .tt { flex:1; min-width:0; }
+  :is(#wx-pop, #wq-pop) .t1 { font-size:2.1vh; font-weight:800; letter-spacing:.12em; white-space:nowrap; }
+  :is(#wx-pop, #wq-pop) .t2 { font-size:4.4vh; font-weight:800; line-height:1.12; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :is(#wx-pop, #wq-pop) .t3 { font-size:2.2vh; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :is(#wx-pop, #wq-pop) .info { display:flex; gap:2vw; flex:none; padding-right:1.6vw; border-right:.2vh solid rgba(255,255,255,.45); }
+  :is(#wx-pop, #wq-pop) .info small { display:block; font-size:1.6vh; letter-spacing:.14em; font-weight:700; opacity:.85; }
+  :is(#wx-pop, #wq-pop) .info b { display:block; font-size:3.6vh; font-weight:800; line-height:1.15; white-space:nowrap; }
+  :is(#wx-pop, #wq-pop) .info i { font-style:normal; font-size:2.2vh; font-weight:600; }
+  :is(#wx-pop, #wq-pop) .side { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:.6vh; }
+  :is(#wx-pop, #wq-pop) .wx-x { width:5.5vh; height:5.5vh; line-height:5.5vh; text-align:center; font-size:3vh; border-radius:50%; background:rgba(0,0,0,.3); border:.2vh solid rgba(255,255,255,.7); }
+  :is(#wx-pop, #wq-pop) .more { font-size:1.8vh; font-weight:700; } :is(#wx-pop, #wq-pop) .tap { font-size:1.6vh; letter-spacing:.12em; opacity:.85; }
+  :is(#wx-pop, #wq-pop) .todo { margin-top:1.2vh; padding:1vh 1.2vw; background:rgba(0,0,0,.25); border-radius:1vh; font-size:2.6vh; font-weight:600; line-height:1.3;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  #wx-pop .todo b { letter-spacing:.1em; font-size:1.8vh; margin-right:.8vw; opacity:.9; }
+  :is(#wx-pop, #wq-pop) .todo b { letter-spacing:.1em; font-size:1.8vh; margin-right:.8vw; opacity:.9; }
   /* after it's closed: a small badge in the corner until the warning ends */
   #wx-chips { position:fixed; left:1vw; bottom:1vh; z-index:58; display:flex; flex-direction:column-reverse; align-items:flex-start; gap:.9vh; }
   #wx-chip, #wq-chip { display:none; align-items:center; gap:.7vw; padding:.6vh 1.1vw .6vh .6vw;
@@ -4173,8 +4173,8 @@ PAGE = r"""<!doctype html>
   #wq-chip { background:#00808a; animation:chipglow-t 2.4s infinite; } #wq-chip.aep { background:#0b2a30; border-color:#00a3ad; }
   @keyframes chipglow-t { 0%,100% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 0 rgba(0,200,210,.7); }
                           50% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 1vh rgba(0,200,210,0); } }
-  #wx-pop.water { background:#00808a; } #wx-pop.aep { background:#0b2a30; border-color:#00a3ad; border-width:.5vh; } #wx-pop.aep .t1 { color:#5fe0e8; }
-  #wx-pop.water.show, #wx-pop.aep.show { animation:appulse-t 1.6s infinite; }
+  :is(#wx-pop, #wq-pop).water { background:#00808a; } :is(#wx-pop, #wq-pop).aep { background:#0b2a30; border-color:#00a3ad; border-width:.5vh; } :is(#wx-pop, #wq-pop).aep .t1 { color:#5fe0e8; }
+  :is(#wx-pop, #wq-pop).water.show, :is(#wx-pop, #wq-pop).aep.show { animation:appulse-t 1.6s infinite; }
   @keyframes appulse-t { 0%,100% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 0 rgba(0,200,210,.7); }
                          50% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 1.6vh rgba(0,200,210,0); } }
   .wqmini { flex:none; border-radius:1vh; border:.2vh solid rgba(255,255,255,.7); background-color:#0b1622; background-repeat:no-repeat; position:relative; overflow:hidden; }
@@ -4388,7 +4388,7 @@ PAGE = r"""<!doctype html>
   <div id="ap-info"></div>
   <div class="ap-dir"><div id="ap-arrow"></div><div><div id="ap-hdg"></div><div id="ap-rel"></div></div></div>
   <div class="ap-side"><div id="ap-x">&#10005;</div><div id="ap-more"></div><div class="ap-tap">TAP TO VIEW</div></div></div>
-<div id="wx-pop"></div><div id="wx-chips"><div id="wx-chip"></div><div id="wq-chip"></div></div>
+<div id="wx-pop"></div><div id="wq-pop"></div><div id="wx-chips"><div id="wx-chip"></div><div id="wq-chip"></div></div>
 <div id="wx-full"><div class="box"><div class="hd"></div><div class="tabs"></div><div class="bd"></div><div class="ft"></div></div></div>
 <div class="foot" id="foot"><span id="status"></span></div>
 <div class="screen" id="s-traffic">
@@ -5877,11 +5877,13 @@ var wxList = [], wxSeen = {};          // key -> time closed or tapped (kept acr
 try { wxSeen = JSON.parse(localStorage.getItem('lw-wxseen') || '{}'); } catch (e) {}
 const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.now() - wxSeen[x] > 4 * 86400e3 && !wxList.some(a => a.key === x)) delete wxSeen[x];
   try { localStorage.setItem('lw-wxseen', JSON.stringify(wxSeen)); } catch (e) {} };
-function wxRender() {
+function wxRender() {   // weather warnings in the red bar, lake water alerts in the teal bar under it
   const now = Date.now() / 1000, live = wxList.filter(a => !a.ends || a.ends > now);
-  const fresh = live.filter(a => !wxSeen[a.key]), box = $('wx-pop');
-  if (fresh.length) {
-    const a = fresh[0], g = wxGrp(a), soon = a.starts && a.starts > now + 300;
+  const fresh = live.filter(a => !wxSeen[a.key]);
+  for (const [id, mine] of [['wx-pop', a => wxGrp(a) === 'wx'], ['wq-pop', a => wxGrp(a) !== 'wx']]) {
+    const box = $(id), list = fresh.filter(mine), a = list[0];
+    if (!a) { box.classList.remove('show'); box.dataset.key = ''; continue; }
+    const g = wxGrp(a), soon = a.starts && a.starts > now + 300;
     box.dataset.key = a.key;
     box.classList.toggle('water', g === 'water'); box.classList.toggle('aep', g === 'aep');
     const map = g === 'water' ? wqMini(a, Math.round(innerHeight * .30), Math.round(innerHeight * .19)) : '';
@@ -5892,13 +5894,13 @@ function wxRender() {
     box.innerHTML = `<div class="row"><div class="ic">${wxIcon(a)}</div><div class="tt"><div class="t1">${wxSrc(a)}</div>` +
       `<div class="t2">${esc(a.event)}</div><div class="t3">${map ? 'Sampled ' + wxDay(a.sampled) + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</div></div>` + map +
       (info.length ? `<div class="info">${info.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>` : '') +
-      `<div class="side"><div class="wx-x">&#10005;</div><div class="more">${fresh.length > 1 ? `+${fresh.length - 1} more` : ''}</div><div class="tap">TAP TO READ ALL</div></div></div>` +
+      `<div class="side"><div class="wx-x">&#10005;</div><div class="more">${list.length > 1 ? `+${list.length - 1} more` : ''}</div><div class="tap">TAP TO READ ALL</div></div></div>` +
       (a.todo || a.what ? `<div class="todo"><b>${a.todo ? 'WHAT TO DO' : 'WHAT'}</b>${esc(a.todo || a.what)}</div>` : '');
     box.classList.add('show');
-  } else { box.classList.remove('show'); box.dataset.key = ''; }
+  }
   const closed = live.filter(a => wxSeen[a.key]);
   for (const [id, mine] of [['wx-chip', a => wxGrp(a) === 'wx'], ['wq-chip', a => wxGrp(a) !== 'wx']]) {   // one badge each
-    const chip = $(id), list = fresh.length ? [] : closed.filter(mine), a = list[0];
+    const chip = $(id), list = fresh.some(mine) ? [] : closed.filter(mine), a = list[0];   // the badge waits while its bar is up
     if (!a) { chip.classList.remove('show'); continue; }
     chip.dataset.key = a.key;
     chip.classList.toggle('aep', wxGrp(a) === 'aep');
@@ -5910,8 +5912,10 @@ function wxRender() {
   wxStack();
 }
 function wxStack() {   // an aircraft pop-up sits under a weather pop-up
-  const w = $('wx-pop'), ap = $('alert-pop');
-  ap.style.top = w.classList.contains('show') && ap.classList.contains('show') ? `calc(${w.offsetHeight}px + 3.5vh)` : '';   // (a hidden one stays tucked away above the screen)
+  const w = $('wx-pop'), q = $('wq-pop'), ap = $('alert-pop'), wOn = w.classList.contains('show'), qOn = q.classList.contains('show');
+  q.style.top = wOn && qOn ? `calc(${w.offsetHeight}px + 3.5vh)` : '';            // the teal lake bar sits under the red weather bar
+  const h = (wOn ? w.offsetHeight + innerHeight * .015 : 0) + (qOn ? q.offsetHeight + innerHeight * .015 : 0);
+  ap.style.top = h && ap.classList.contains('show') ? `calc(${h}px + 2vh)` : '';   // (a hidden one stays tucked away above the screen)
 }
 function wxFull(key) {
   const now = Date.now() / 1000, live = wxList.filter(a => !a.ends || a.ends > now);
@@ -5934,9 +5938,9 @@ async function wxPoll() {
   wxRender();
 }
 setInterval(wxPoll, 30000); setTimeout(wxPoll, 1500); setInterval(wxRender, 60000);
-$('wx-pop').addEventListener('click', e => {
+for (const id of ['wx-pop', 'wq-pop']) $(id).addEventListener('click', e => {
   e.stopPropagation(); touched();
-  const k = $('wx-pop').dataset.key; if (!k) return;
+  const k = $(id).dataset.key; if (!k) return;
   wxMark(k);                                // tapped or closed: it goes to the corner badge
   if (!e.target.closest('.wx-x')) wxFull(k);
   wxRender();
@@ -6224,23 +6228,23 @@ PHONE_PAGE = r"""<!doctype html>
   #alert.heli { background:#ffd400; color:#111; border-color:#111; } #alert.heli .ax { border-color:rgba(0,0,0,.6); background:rgba(0,0,0,.08); }
   #alert.mil { background:#4b5320; border-color:#e8e2c4; }
   /* weather warnings: full banner until tapped or closed, then a slim bar until the warning ends */
-  #wxalert { margin:4px 14px 10px; background:#c8102e; color:#fff; border:2px solid #fff; border-radius:16px; padding:10px 12px; display:none;
+  :is(#wxalert, #wqalert) { margin:4px 14px 10px; background:#c8102e; color:#fff; border:2px solid #fff; border-radius:16px; padding:10px 12px; display:none;
              box-shadow:0 8px 30px rgba(0,0,0,.5); }
-  #wxalert.on { display:block; }
-  #wxalert .r { display:flex; align-items:center; gap:10px; }
-  #wxalert svg { width:44px; height:44px; flex:none; }
-  #wxalert .t { flex:1; min-width:0; } #wxalert .t div:first-child { font-size:11px; font-weight:800; letter-spacing:.12em; }
-  #wxalert .t div:nth-child(2) { font-size:20px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #wxalert .t div:nth-child(3) { font-size:13px; font-weight:600; }
-  #wxalert .todo { margin-top:8px; background:rgba(0,0,0,.25); border-radius:10px; padding:7px 10px; font-size:14px; font-weight:600; line-height:1.3; }
-  #wxalert .todo b { font-size:10.5px; letter-spacing:.1em; margin-right:6px; }
-  #wxalert .ax { width:32px; height:32px; border-radius:50%; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.7); text-align:center; line-height:30px; flex:none; }
-  #wxalert.slim { padding:6px 12px; border-radius:22px; border-width:1.5px; }
-  #wxalert.slim svg { width:26px; height:26px; } #wxalert.slim .s { flex:1; font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #wxalert.slim .s small { font-weight:600; opacity:.9; font-size:13px; margin-left:6px; }
+  :is(#wxalert, #wqalert).on { display:block; }
+  :is(#wxalert, #wqalert) .r { display:flex; align-items:center; gap:10px; }
+  :is(#wxalert, #wqalert) svg { width:44px; height:44px; flex:none; }
+  :is(#wxalert, #wqalert) .t { flex:1; min-width:0; } :is(#wxalert, #wqalert) .t div:first-child { font-size:11px; font-weight:800; letter-spacing:.12em; }
+  :is(#wxalert, #wqalert) .t div:nth-child(2) { font-size:20px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :is(#wxalert, #wqalert) .t div:nth-child(3) { font-size:13px; font-weight:600; }
+  :is(#wxalert, #wqalert) .todo { margin-top:8px; background:rgba(0,0,0,.25); border-radius:10px; padding:7px 10px; font-size:14px; font-weight:600; line-height:1.3; }
+  :is(#wxalert, #wqalert) .todo b { font-size:10.5px; letter-spacing:.1em; margin-right:6px; }
+  :is(#wxalert, #wqalert) .ax { width:32px; height:32px; border-radius:50%; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.7); text-align:center; line-height:30px; flex:none; }
+  :is(#wxalert, #wqalert).slim { padding:6px 12px; border-radius:22px; border-width:1.5px; }
+  :is(#wxalert, #wqalert).slim svg { width:26px; height:26px; } :is(#wxalert, #wqalert).slim .s { flex:1; font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :is(#wxalert, #wqalert).slim .s small { font-weight:600; opacity:.9; font-size:13px; margin-left:6px; }
   .wxt h4 { margin:12px 0 2px; font-size:12px; letter-spacing:.12em; color:#ff8a9a; } .wxt p { margin:0 0 10px; }
   /* lake water alerts: algae advisories teal, unusual AEP notices dark with a teal edge */
-  #wxalert.water { background:#00808a; } #wxalert.aep { background:#0b2a30; border-color:#00a3ad; } #wxalert.aep .t div:first-child { color:#5fe0e8; }
+  :is(#wxalert, #wqalert).water { background:#00808a; } :is(#wxalert, #wqalert).aep { background:#0b2a30; border-color:#00a3ad; } :is(#wxalert, #wqalert).aep .t div:first-child { color:#5fe0e8; }
   .wxhd.water { background:#00808a; } .wxhd.aep { background:#0b2a30; } .wxt.water h4 { color:#5fe0e8; }
   .wxtabs button.on.water, .wxtabs button.on.aep { background:#00808a; }
   .wqmini { border-radius:10px; border:1px solid rgba(255,255,255,.6); background-color:#0b1622; background-repeat:no-repeat; position:relative; overflow:hidden; margin:0 auto 10px; }
@@ -6325,7 +6329,7 @@ PHONE_PAGE = r"""<!doctype html>
 </style>
 </head><body>
 <header><h1 id="title">Lake</h1><div id="upd"></div></header>
-<div id="wxalert"></div>
+<div id="wxalert"></div><div id="wqalert"></div>
 <div id="alert"></div>
 <main>
   <div class="offline" id="offline">Can't reach the lake display right now. Showing the last data received.</div>
@@ -7252,23 +7256,25 @@ const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.n
   try { localStorage.setItem('lw-wxseen', JSON.stringify(wxSeen)); } catch (e) {} };
 const wxT = t => wxTime(t).replace(/<\/?i>/g, '');
 const wxLive = () => wxList.filter(a => !a.ends || a.ends > Date.now() / 1000);
-function wxRender() {
-  const live = wxLive(), fresh = live.filter(a => !wxSeen[a.key]), box = $('wxalert');
-  const a = fresh[0] || live[0];
-  if (!a) { box.className = ''; box.dataset.key = ''; return; }
-  box.dataset.key = a.key;
-  const g = wxGrp(a), cls = g === 'wx' ? '' : ' ' + g;
-  if (fresh.length) {
-    const soon = a.starts && a.starts > Date.now() / 1000 + 300;
-    const when = g === 'aep' ? 'Posted ' + wxT(a.posted) + ' \u00B7 ' : g === 'water' ? 'Sampled ' + wxDay(a.sampled) + ' \u00B7 ' :
-      (soon ? 'Starts ' + wxT(a.starts) + ' \u00B7 ' : '') + (a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : '');
-    box.className = 'on' + cls;
-    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="t"><div>${wxSrc(a, true)}${fresh.length > 1 ? ` \u00B7 +${fresh.length - 1}` : ''}</div>` +
-      `<div>${esc(a.event)}</div><div>${when}${esc(a.area)}${wxWhere(a)}</div></div><div class="ax">\u2715</div></div>` +
-      (a.todo || a.what ? `<div class="todo"><b>${a.todo ? 'WHAT TO DO' : 'WHAT'}</b>${esc(a.todo || a.what)}</div>` : '');
-  } else {
-    box.className = 'on slim' + cls;
-    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="s">${esc(a.event)}${a.group === 'water' ? (a.place ? `<small>${esc(a.place)}</small>` : '') : a.ends ? `<small>until ${wxT(a.ends)}</small>` : ''}${live.length > 1 ? `<small>+${live.length - 1}</small>` : ''}</div><div>\u203A</div></div>`;
+function wxRender() {   // weather warnings in the red banner, lake water alerts in the teal one under it
+  for (const [id, mine] of [['wxalert', a => wxGrp(a) === 'wx'], ['wqalert', a => wxGrp(a) !== 'wx']]) {
+    const live = wxLive().filter(mine), fresh = live.filter(a => !wxSeen[a.key]), box = $(id);
+    const a = fresh[0] || live[0];
+    if (!a) { box.className = ''; box.dataset.key = ''; continue; }
+    box.dataset.key = a.key;
+    const g = wxGrp(a), cls = g === 'wx' ? '' : ' ' + g;
+    if (fresh.length) {
+      const soon = a.starts && a.starts > Date.now() / 1000 + 300;
+      const when = g === 'aep' ? 'Posted ' + wxT(a.posted) + ' \u00B7 ' : g === 'water' ? 'Sampled ' + wxDay(a.sampled) + ' \u00B7 ' :
+        (soon ? 'Starts ' + wxT(a.starts) + ' \u00B7 ' : '') + (a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : '');
+      box.className = 'on' + cls;
+      box.innerHTML = `<div class="r">${wxIcon(a)}<div class="t"><div>${wxSrc(a, true)}${fresh.length > 1 ? ` \u00B7 +${fresh.length - 1}` : ''}</div>` +
+        `<div>${esc(a.event)}</div><div>${when}${esc(a.area)}${wxWhere(a)}</div></div><div class="ax">\u2715</div></div>` +
+        (a.todo || a.what ? `<div class="todo"><b>${a.todo ? 'WHAT TO DO' : 'WHAT'}</b>${esc(a.todo || a.what)}</div>` : '');
+    } else {
+      box.className = 'on slim' + cls;
+      box.innerHTML = `<div class="r">${wxIcon(a)}<div class="s">${esc(a.event)}${a.group === 'water' ? (a.place ? `<small>${esc(a.place)}</small>` : '') : a.ends ? `<small>until ${wxT(a.ends)}</small>` : ''}${live.length > 1 ? `<small>+${live.length - 1}</small>` : ''}</div><div>\u203A</div></div>`;
+    }
   }
   if (bxKind && bxKind.startsWith('wx:') && $('bx-back').classList.contains('show')) bxFill();
 }
@@ -7282,8 +7288,8 @@ function wxFill(key) {
     `<div class="wxt ${g}">${wxParas(a)}<p style="color:#8aa0b8;font-size:13px">${wxIssued(a)}${esc(a.sender)}</p></div>`;
 }
 function wxOpen(key) { wxMark(key); bxKind = 'wx:' + key; bxFill(); $('bx-back').classList.add('show'); wxRender(); }
-$('wxalert').addEventListener('click', e => {
-  const k = $('wxalert').dataset.key; if (!k) return;
+for (const id of ['wxalert', 'wqalert']) $(id).addEventListener('click', e => {
+  const k = $(id).dataset.key; if (!k) return;
   if (e.target.closest('.ax')) { wxMark(k); wxRender(); return; }
   wxOpen(k);
 });
