@@ -26,6 +26,8 @@ L._status = {"level_ft":_pts[-1][1],"direction":"rising","rate_ft_per_hr":0.03,"
 L.updater_loop = lambda: None; L.STATUS_FILE = L.DATA_DIR/"none.json"; L.station_load = lambda: None
 L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0; L.PHONE_PIN = "4321"; L.stock_prefetch_loop = lambda: None
 L.get_traffic = lambda: data
+import wx_alerts_fake; L.wx_alert_loop = lambda: None
+L._wxalerts = wx_alerts_fake.build(os.environ["WXALERTS"]) if os.environ.get("WXALERTS") else {"alerts": []}
 L.get_aircraft_details = lambda *a, **k: det
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 from playwright.sync_api import sync_playwright
@@ -48,13 +50,17 @@ with sync_playwright() as p:
             pg.evaluate("go('map')"); pg.wait_for_timeout(1500); pg.click(f".pm-boat[data-k='{t[5:]}']"); pg.wait_for_timeout(500); t = "map_" + t[5:]
         elif t.startswith("pop:"):     # pop:baro / pop:rain opens the Weather card's pop-up
             pg.evaluate("go('weather')"); pg.wait_for_timeout(1200); pg.evaluate(f"document.querySelector(\".bx-tap[data-pop='{t[4:]}']\").click()"); pg.wait_for_timeout(500); t = "pop_" + t[4:]
+        elif t in ("wx:open", "wx:slim"):   # weather warning: open its full text, or close it to the slim bar
+            pg.evaluate("go('weather')"); pg.wait_for_timeout(1200)
+            pg.evaluate("document.querySelector('#wxalert .ax').click()" if t == "wx:slim" else "document.querySelector('#wxalert').click()")
+            pg.wait_for_timeout(500); t = t.replace(":", "_")
         elif t.startswith("lake:"):
             pg.evaluate("go('lake')"); pg.wait_for_timeout(800); pg.click(f"#chartseg button[data-r='{t[5:]}']"); pg.wait_for_timeout(500); t = "lake_" + t[5:]
         else:
             pg.evaluate(f"go('{t}')"); pg.wait_for_timeout(1500)
         if os.environ.get("VIEW"): pg.screenshot(path=f"{OUT}/ph_{t}_view.png")
         if t != "sheet": pg.add_style_tag(content="nav{display:none}")   # the fixed tab bar would land mid-picture
-        pg.screenshot(path=f"{OUT}/ph_{t}.png", full_page=(t != "sheet" and not t.startswith("pop_")))
+        pg.screenshot(path=f"{OUT}/ph_{t}.png", full_page=(t not in ("sheet", "wx_open") and not t.startswith("pop_")))
         if t != "sheet": pg.add_style_tag(content="nav{display:flex}")
     print("errors:", errs)
     b.close()

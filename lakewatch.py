@@ -74,6 +74,12 @@ ALERT_RANGE_NM = 25            # pop-up on every screen when a helicopter or mil
 ALERT_HELICOPTERS = True
 ALERT_MILITARY = True
 ALERT_QUIET_MIN = 15           # after an alert is tapped or closed, no new alert for that same aircraft for this many minutes
+WX_ALERTS = True               # National Weather Service warnings: pop-up on every screen + phone alerts
+WX_ALERT_COUNTIES = {"051067": "Franklin", "051019": "Bedford"}   # NWS county codes (SAME) to watch
+WX_ALERT_EVENTS = ["Tornado Warning", "Extreme Wind Warning", "Severe Thunderstorm Warning", "Flash Flood Warning",
+                   "Winter Storm Warning", "Blizzard Warning", "Ice Storm Warning", "High Wind Warning"]   # most urgent first
+LIGHTNING_ALERT_MI = 10        # weather station: alert when lightning strikes this close (0 = off; needs a Tempest)
+FREEZE_ALERT_F = 32            # weather station: alert once a day when it's this cold or headed there (None = off)
 LOCAL_ADSB_URL = ""            # optional: an ADS-B receiver on the Pi, e.g. "http://localhost/tar1090/data/aircraft.json"
 FULL_POND_FT = 795.00          # Smith Mountain Lake normal full pond (AEP)
 LEESVILLE_FULL_FT = 613.00     # Leesville Lake normal full pond (AEP)
@@ -3607,6 +3613,36 @@ const milSvg = (k, col, spin, stroke, bladeFill, fit) => {
 """
 
 
+WX_JS = r"""// ---- weather warning icons and text (shared by the display and the phone app)
+const WX_ICON = {
+  tornado: c => `<svg viewBox="-24 -24 48 48" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round"><path d="M-19,-15 H19"/><path d="M-15,-8 H14"/><path d="M-10,-1 H10"/><path d="M-6,6 H6"/><path d="M-2,13 H3"/><path d="M1,19 H2"/></svg>`,
+  storm: c => `<svg viewBox="-24 -24 48 48"><path d="M-14,4 a9,9 0 0 1 1,-17 a12,12 0 0 1 23,2 a8,8 0 0 1 3,15 Z" fill="${c}"/><path d="M1,2 L-7,14 L-1,14 L-5,23 L7,9 L1,9 L5,2 Z" fill="#ffd400" stroke="#c8102e" stroke-width="1.2"/></svg>`,
+  lightning: c => `<svg viewBox="-24 -24 48 48"><path d="M5,-22 L-12,3 L-2,3 L-7,22 L13,-5 L3,-5 L9,-22 Z" fill="#ffd400" stroke="${c}" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  flood: c => `<svg viewBox="-24 -24 48 48" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M-12,-2 L0,-14 L12,-2"/><path d="M-9,-5 V4 H9 V-5"/><path d="M-21,10 q5,-4 10,0 t10,0 t10,0 t10,0"/><path d="M-21,18 q5,-4 10,0 t10,0 t10,0 t10,0"/></svg>`,
+  snow: c => `<svg viewBox="-24 -24 48 48" stroke="${c}" stroke-width="3" stroke-linecap="round" fill="none">${[0, 60, 120, 180, 240, 300].map(r => `<g transform="rotate(${r})"><path d="M0,0 V-20"/><path d="M-6,-16 L0,-11 L6,-16"/></g>`).join('')}</svg>`,
+  ice: c => `<svg viewBox="-24 -24 48 48" fill="${c}"><rect x="-21" y="-20" width="42" height="6" rx="3"/><path d="M-16,-14 L-12,10 L-8,-14 Z M-4,-14 L0,18 L4,-14 Z M8,-14 L12,6 L16,-14 Z"/></svg>`,
+  wind: c => `<svg viewBox="-24 -24 48 48" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round"><path d="M-20,-8 H8 a6,6 0 1 0 -6,-6"/><path d="M-20,1 H16 a6,6 0 1 1 -6,6"/><path d="M-20,10 H0"/></svg>`,
+  freeze: c => `<svg viewBox="-24 -24 48 48" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"><path d="M-4,8 V-16 a5,5 0 0 1 10,0 V8"/><circle cx="1" cy="14" r="8"/><path d="M12,-14 h8 M12,-6 h6 M12,2 h8"/></svg>`};
+const wxIcon = (a, c) => (WX_ICON[a.kind] || WX_ICON.storm)(c || '#fff');
+const wxTime = t => { const d = new Date(t * 1000), n = new Date();
+  const tm = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/\s?([AP]M)/, '<i> $1</i>');
+  if (d.toDateString() === n.toDateString()) return tm;
+  const tmr = new Date(n.getTime() + 86400e3);
+  return (d.toDateString() === tmr.toDateString() ? 'Tmrw ' : d.toLocaleDateString([], {weekday: 'short'}) + ' ') + tm; };
+const wxLeft = t => { const m = Math.max(0, Math.round((t * 1000 - Date.now()) / 60000));
+  return m < 60 ? `${m}<i> min</i>` : m < 600 ? `${Math.floor(m / 60)}<i> h</i> ${m % 60}<i> min</i>`
+    : m < 2880 ? `${Math.round(m / 60)}<i> hours</i>` : `${Math.round(m / 1440)}<i> days</i>`; };
+const wxWhere = a => a.here === true ? ` \u00B7 includes ${esc(wxLabel)}` : a.here === false ? ` \u00B7 ${esc(wxLabel)} is outside the warned area` : '';
+function wxParas(a) {   // NWS text: 'HAZARD...Tornado.' paragraphs become headings
+  const paras = String(a.text || '').replace(/\n\s*\*\s+/g, '\n\n').split(/\n\s*\n/)
+    .map(t => t.replace(/\.\.\.\s*\n(?=\S)/g, '... ').replace(/\.\.\.\n/g, ', ').replace(/\s+/g, ' ').replace(/^\*\s*/, '').trim()).filter(Boolean).map(t => {
+    const m = t.match(/^([A-Z][A-Za-z ]{2,40})\.\.\.\s*(.*)$/);
+    return m ? `<div class="sec"><h4>${esc(m[1].toUpperCase())}</h4><p>${esc(m[2])}</p></div>` : `<p>${esc(t)}</p>`; }).join('');
+  return paras + (a.instruction ? `<div class="sec"><h4>WHAT TO DO</h4><p>${esc(a.instruction.replace(/\s+/g, ' '))}</p></div>` : '');
+}
+"""
+
+
 PAGE = r"""<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -4049,6 +4085,7 @@ PAGE = r"""<!doctype html>
   .ap-text { flex:1; min-width:15vw; }
   #ap-model { font-size:2.2vh; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #ap-title { font-size:2.1vh; font-weight:800; letter-spacing:.12em; white-space:nowrap; }
+  #ap-title.long { font-size:1.9vh; letter-spacing:.04em; }
   #ap-name { font-size:4vh; font-weight:800; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #ap-info { display:flex; gap:1.8vw; flex:none; }
   #ap-info small { display:block; font-size:1.6vh; letter-spacing:.14em; font-weight:700; opacity:.85; }
@@ -4064,6 +4101,59 @@ PAGE = r"""<!doctype html>
   #ap-x { width:5.5vh; height:5.5vh; line-height:5.5vh; text-align:center; font-size:3vh; border-radius:50%; background:rgba(0,0,0,.3); border:.2vh solid rgba(255,255,255,.7); }
   #ap-more { font-size:1.8vh; font-weight:700; }
   .ap-tap { font-size:1.6vh; letter-spacing:.12em; opacity:.85; }
+  /* aircraft pop-up colors: helicopters yellow, military olive drab (weather warnings stay red) */
+  #alert-pop.heli { background:#ffd400; color:#111; border-color:#111; }
+  #alert-pop.heli #ap-x { border-color:rgba(0,0,0,.7); background:rgba(0,0,0,.08); }
+  #alert-pop.heli .ap-dir { border-color:rgba(0,0,0,.35); }
+  #alert-pop.mil { background:#4b5320; border-color:#e8e2c4; }
+  #alert-pop.heli.show { animation:appulse-y 1.6s infinite; } #alert-pop.mil.show { animation:appulse-o 1.6s infinite; }
+  @keyframes appulse-y { 0%,100% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 0 rgba(255,212,0,.7); }
+                         50% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 1.6vh rgba(255,212,0,0); } }
+  @keyframes appulse-o { 0%,100% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 0 rgba(140,150,70,.8); }
+                         50% { box-shadow:0 1vh 4vh rgba(0,0,0,.6), 0 0 0 1.6vh rgba(140,150,70,0); } }
+  /* weather warning pop-up (NWS, lightning, freeze): stays until tapped or closed */
+  #wx-pop { position:fixed; left:50%; top:2vh; transform:translate(-50%,-160%); z-index:62; width:93vw; padding:1.4vh 1.6vw;
+    background:#c8102e; color:#fff; border:.35vh solid #fff; border-radius:1.6vh; box-shadow:0 1vh 4vh rgba(0,0,0,.6); transition:transform .35s; }
+  #wx-pop.show { transform:translate(-50%,0); animation:appulse 1.6s infinite; }
+  #wx-pop .row { display:flex; align-items:center; gap:1.8vw; }
+  #wx-pop .ic { width:10vh; height:10vh; flex:none; } #wx-pop .ic svg { width:100%; height:100%; }
+  #wx-pop .tt { flex:1; min-width:0; }
+  #wx-pop .t1 { font-size:2.1vh; font-weight:800; letter-spacing:.12em; white-space:nowrap; }
+  #wx-pop .t2 { font-size:4.4vh; font-weight:800; line-height:1.12; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #wx-pop .t3 { font-size:2.2vh; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #wx-pop .info { display:flex; gap:2vw; flex:none; padding-right:1.6vw; border-right:.2vh solid rgba(255,255,255,.45); }
+  #wx-pop .info small { display:block; font-size:1.6vh; letter-spacing:.14em; font-weight:700; opacity:.85; }
+  #wx-pop .info b { display:block; font-size:3.6vh; font-weight:800; line-height:1.15; white-space:nowrap; }
+  #wx-pop .info i { font-style:normal; font-size:2.2vh; font-weight:600; }
+  #wx-pop .side { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:.6vh; }
+  #wx-pop .wx-x { width:5.5vh; height:5.5vh; line-height:5.5vh; text-align:center; font-size:3vh; border-radius:50%; background:rgba(0,0,0,.3); border:.2vh solid rgba(255,255,255,.7); }
+  #wx-pop .more { font-size:1.8vh; font-weight:700; } #wx-pop .tap { font-size:1.6vh; letter-spacing:.12em; opacity:.85; }
+  #wx-pop .todo { margin-top:1.2vh; padding:1vh 1.2vw; background:rgba(0,0,0,.25); border-radius:1vh; font-size:2.6vh; font-weight:600; line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #wx-pop .todo b { letter-spacing:.1em; font-size:1.8vh; margin-right:.8vw; opacity:.9; }
+  /* after it's closed: a small badge in the corner until the warning ends */
+  #wx-chip { position:fixed; left:1vw; bottom:1vh; z-index:58; display:none; align-items:center; gap:.7vw; padding:.6vh 1.1vw .6vh .6vw;
+    background:#c8102e; color:#fff; border:.25vh solid #fff; border-radius:3vh; font-size:2.1vh; font-weight:700; white-space:nowrap;
+    box-shadow:0 .6vh 2vh rgba(0,0,0,.6); animation:chipglow 2.4s infinite; }
+  #wx-chip.show { display:flex; }
+  #wx-chip svg { width:3.6vh; height:3.6vh; flex:none; } #wx-chip small { font-weight:600; opacity:.9; font-size:1.8vh; }
+  @keyframes chipglow { 0%,100% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 0 rgba(255,60,60,.7); }
+                        50% { box-shadow:0 .6vh 2vh rgba(0,0,0,.6), 0 0 0 1vh rgba(255,60,60,0); } }
+  /* full NWS text */
+  #wx-full { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; }
+  #wx-full.show { display:flex; }
+  #wx-full .box { width:94vw; height:92vh; background:#0c1420; border:.35vh solid #c8102e; border-radius:1.6vh; display:flex; flex-direction:column; overflow:hidden; }
+  #wx-full .hd { background:#c8102e; color:#fff; padding:1.6vh 2vw; display:flex; align-items:center; gap:1.6vw; flex:none; }
+  #wx-full .hd .ic { width:7vh; height:7vh; flex:none; } #wx-full .hd svg { width:100%; height:100%; }
+  #wx-full .hd h2 { margin:0; font-size:4vh; } #wx-full .hd .s { font-size:2.2vh; font-weight:600; }
+  #wx-full .hd .wx-x { margin-left:auto; width:5.4vh; height:5.4vh; border-radius:50%; border:.25vh solid #fff; display:flex; align-items:center; justify-content:center; font-size:3vh; flex:none; }
+  #wx-full .tabs { display:flex; gap:.8vw; padding:1vh 2vw 0; flex:none; }
+  #wx-full .tabs button { font:inherit; font-size:2vh; font-weight:700; color:#ffb3bd; background:#1a2433; border:.2vh solid #3a4656; border-radius:1vh; padding:.6vh 1vw; }
+  #wx-full .tabs button.on { background:#c8102e; color:#fff; border-color:#fff; }
+  #wx-full .bd { flex:1; padding:2vh 2.4vw; color:#e6edf5; font-size:2.5vh; line-height:1.45; overflow-y:auto; column-count:2; column-gap:3vw; column-fill:auto; }
+  #wx-full .bd h4 { margin:0 0 .4vh; font-size:1.8vh; letter-spacing:.14em; color:#ff8a9a; }
+  #wx-full .bd p { margin:0 0 1.6vh; } #wx-full .bd .sec { break-inside:avoid; }
+  #wx-full .ft { padding:1vh 2.4vw; font-size:1.9vh; color:#8aa0b8; border-top:.15vh solid #233; display:flex; justify-content:space-between; flex:none; }
   .tseg button.flash { animation:tabflash 1s steps(2) infinite; }
   @keyframes tabflash { 0% { background:#c8102e; color:#fff; } 100% { background:transparent; } }
   .dots { position:fixed; bottom:2.6vh; left:0; right:0; display:flex; justify-content:center; gap:1.4vw; z-index:50; pointer-events:none; }
@@ -4254,6 +4344,8 @@ PAGE = r"""<!doctype html>
   <div id="ap-info"></div>
   <div class="ap-dir"><div id="ap-arrow"></div><div><div id="ap-hdg"></div><div id="ap-rel"></div></div></div>
   <div class="ap-side"><div id="ap-x">&#10005;</div><div id="ap-more"></div><div class="ap-tap">TAP TO VIEW</div></div></div>
+<div id="wx-pop"></div><div id="wx-chip"></div>
+<div id="wx-full"><div class="box"><div class="hd"></div><div class="tabs"></div><div class="bd"></div><div class="ft"></div></div></div>
 <div class="foot" id="foot"><span id="status"></span></div>
 <div class="screen" id="s-traffic">
   <div id="t-map">
@@ -5685,15 +5777,18 @@ function checkAlerts() {
   const list = (tData ? tData.aircraft : []).filter(a => alerting(a) && unseen(a)).sort((x, y) => x.dist - y.dist);
   if (SCREENS[idx] === 'traffic' || !list.length) { box.classList.remove('show'); box.dataset.hex = ''; return; }
   const a = list[0], heli = isHeli(a), mil = a.kind === 'military';
+  const fg = mil ? '#fff' : '#111', bg = mil ? '#4b5320' : '#ffd400';   // military olive drab, helicopters yellow
+  box.classList.toggle('mil', mil); box.classList.toggle('heli', !mil);
   box.dataset.hex = a.hex;
-  $('ap-icon').innerHTML = milKind(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})">${milSvg(milKind(a), '#fff', true, '#c8102e', '#fff', true)}</g></svg>`
-    : isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg('#fff', true, '#c8102e', '#fff')}</g></svg>`
+  $('ap-icon').innerHTML = milKind(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})">${milSvg(milKind(a), fg, true, bg, fg, true)}</g></svg>`
+    : isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg(fg, true, bg, fg)}</g></svg>`
     : heli
-    ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})"><path d="${HELI_BODY}" fill="#fff" transform="scale(1.5)"/>` +
-      `<g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#fff"/></g></g></g></svg>`
-    : `<svg viewBox="-24 -24 48 48"><circle r="21" fill="none" stroke="#fff" stroke-width="3"/>` +
-      `<path d="M0,-17 L4,-5.5 L16.2,-5.3 L6.5,2 L10,13.8 L0,6.8 L-10,13.8 L-6.5,2 L-16.2,-5.3 L-4,-5.5 Z" fill="#fff"/></svg>`;
+    ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})"><path d="${HELI_BODY}" fill="${fg}" transform="scale(1.5)"/>` +
+      `<g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="${fg}"/></g></g></g></svg>`
+    : `<svg viewBox="-24 -24 48 48"><circle r="21" fill="none" stroke="${fg}" stroke-width="3"/>` +
+      `<path d="M0,-17 L4,-5.5 L16.2,-5.3 L6.5,2 L10,13.8 L0,6.8 L-10,13.8 L-6.5,2 L-16.2,-5.3 L-4,-5.5 Z" fill="${fg}"/></svg>`;
   $('ap-title').textContent = (mil && heli ? 'MILITARY HELICOPTER' : heli ? 'HELICOPTER' : 'MILITARY AIRCRAFT') + ' NEARBY';
+  $('ap-title').classList.toggle('long', mil && heli);
   $('ap-name').textContent = nameOf(a);
   $('ap-model').textContent = [(a.typeName || a.type || '').replace(/ helicopter$/i, ''), a.airline].filter(Boolean).join(' \u00B7 ');
   $('ap-info').innerHTML = [[`FROM ${esc(TRAF.label)}`, `${nmTxt(a.dist)}<i> NM ${cmp16(a.brg)}</i>`],
@@ -5704,14 +5799,14 @@ function checkAlerts() {
   // direction of travel, and whether it is closing on the house
   if (a.trk != null) {
     const toHome = (a.brg + 180) % 360, off = Math.abs(((a.trk - toHome) % 360 + 540) % 360 - 180);
-    $('ap-arrow').innerHTML = `<svg viewBox="-24 -24 48 48"><circle r="22" fill="rgba(0,0,0,.25)" stroke="#fff" stroke-width="2"/>` +
-      `<text y="-14.5" text-anchor="middle" font-size="7" font-weight="700" fill="#fff">N</text>` +
-      `<path d="M0,-15 L8,8 L0,3 L-8,8 Z" fill="#fff" transform="rotate(${a.trk})"/></svg>`;
+    $('ap-arrow').innerHTML = `<svg viewBox="-24 -24 48 48"><circle r="22" fill="rgba(0,0,0,${mil ? .25 : .08})" stroke="${fg}" stroke-width="2"/>` +
+      `<text y="-14.5" text-anchor="middle" font-size="7" font-weight="700" fill="${fg}">N</text>` +
+      `<path d="M0,-15 L8,8 L0,3 L-8,8 Z" fill="${fg}" transform="rotate(${a.trk})"/></svg>`;
     $('ap-hdg').textContent = `Heading ${cmp16(a.trk)}`;
     $('ap-rel').textContent = off < 45 ? `\u25B6 Toward ${TRAF.label}` : off > 135 ? `Moving away from ${TRAF.label}` : `Passing by ${TRAF.label}`;
     $('alert-pop').querySelector('.ap-dir').style.display = '';
   } else $('alert-pop').querySelector('.ap-dir').style.display = 'none';
-  box.classList.add('show');
+  box.classList.add('show'); wxStack();
 }
 async function alertPoll() {   // keeps watching while other screens are showing
   if (tActive || ALERT.nm <= 0) return;
@@ -5728,6 +5823,77 @@ $('alert-pop').addEventListener('click', e => {
   show(SCREENS.indexOf('traffic'));
   if (tRange < a.dist) { tRange = T_RANGES.find(r => r >= a.dist) || 50; tLayout(); }
   tSelect(hex);
+});
+
+// ---- weather warnings (NWS + weather station): red pop-up on every screen until tapped or closed,
+//      then a small red badge in the corner until the warning ends
+var wxLabel = TRAF.label;
+__WXJS__
+var wxList = [], wxSeen = {};          // key -> time closed or tapped (kept across reloads; a warning stays closed)
+try { wxSeen = JSON.parse(localStorage.getItem('lw-wxseen') || '{}'); } catch (e) {}
+const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.now() - wxSeen[x] > 4 * 86400e3) delete wxSeen[x];
+  try { localStorage.setItem('lw-wxseen', JSON.stringify(wxSeen)); } catch (e) {} };
+function wxRender() {
+  const now = Date.now() / 1000, live = wxList.filter(a => !a.ends || a.ends > now);
+  const fresh = live.filter(a => !wxSeen[a.key]), box = $('wx-pop'), chip = $('wx-chip');
+  if (fresh.length) {
+    const a = fresh[0], soon = a.starts && a.starts > now + 300;
+    box.dataset.key = a.key;
+    const info = [soon ? ['STARTS', wxTime(a.starts)] : null, a.ends ? ['UNTIL', wxTime(a.ends)] : null,
+                  a.ends && !soon ? ['ENDS IN', wxLeft(a.ends)] : null].filter(Boolean);
+    box.innerHTML = `<div class="row"><div class="ic">${wxIcon(a)}</div><div class="tt"><div class="t1">${a.source === 'nws' ? 'NATIONAL WEATHER SERVICE' : 'WEATHER STATION'}</div>` +
+      `<div class="t2">${esc(a.event)}</div><div class="t3">${esc(a.area)}${wxWhere(a)}</div></div>` +
+      (info.length ? `<div class="info">${info.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>` : '') +
+      `<div class="side"><div class="wx-x">&#10005;</div><div class="more">${fresh.length > 1 ? `+${fresh.length - 1} more` : ''}</div><div class="tap">TAP TO READ ALL</div></div></div>` +
+      (a.todo || a.what ? `<div class="todo"><b>${a.todo ? 'WHAT TO DO' : 'WHAT'}</b>${esc(a.todo || a.what)}</div>` : '');
+    box.classList.add('show');
+  } else { box.classList.remove('show'); box.dataset.key = ''; }
+  const closed = live.filter(a => wxSeen[a.key]);
+  if (closed.length && !fresh.length) {
+    const a = closed[0];
+    chip.dataset.key = a.key;
+    chip.innerHTML = `${wxIcon(a)}<span>${esc(a.event)}</span>${a.ends ? `<small>until ${wxTime(a.ends).replace(/<\/?i>/g, '')}</small>` : ''}${closed.length > 1 ? `<small>+${closed.length - 1}</small>` : ''}`;
+    chip.classList.add('show');
+  } else chip.classList.remove('show');
+  if ($('wx-full').classList.contains('show')) wxFull($('wx-full').dataset.key);
+  wxStack();
+}
+function wxStack() {   // an aircraft pop-up sits under a weather pop-up
+  const w = $('wx-pop'), ap = $('alert-pop');
+  ap.style.top = w.classList.contains('show') ? `calc(${w.offsetHeight}px + 3.5vh)` : '';
+}
+function wxFull(key) {
+  const now = Date.now() / 1000, live = wxList.filter(a => !a.ends || a.ends > now);
+  const a = live.find(x => x.key === key) || live[0], f = $('wx-full');
+  if (!a) { f.classList.remove('show'); return; }
+  f.dataset.key = a.key;
+  const box = f.querySelector('.box');
+  box.querySelector('.hd').innerHTML = `<div class="ic">${wxIcon(a)}</div><div><h2>${esc(a.event)}</h2><div class="s">${a.ends ? 'Until ' + wxTime(a.ends).replace(/<\/?i>/g, '') + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</div></div><div class="wx-x">&#10005;</div>`;
+  box.querySelector('.tabs').innerHTML = live.length > 1 ? live.map(x => `<button data-k="${esc(x.key)}" class="${x.key === a.key ? 'on' : ''}">${esc(x.event)}</button>`).join('') : '';
+  box.querySelector('.tabs').style.display = live.length > 1 ? '' : 'none';
+  box.querySelector('.bd').innerHTML = wxParas(a);
+  box.querySelector('.ft').innerHTML = `<span>${a.sent ? 'Issued ' + wxTime(a.sent).replace(/<\/?i>/g, '') + ' by ' : ''}${esc(a.sender)}</span><span>Tap \u2715 to close</span>`;
+  f.classList.add('show');
+}
+async function wxPoll() {
+  try { wxList = (await (window.getWxAlerts ? window.getWxAlerts() : (await fetch('/api/wx-alerts', {cache: 'no-store'})).json())).alerts || []; }
+  catch (e) { return; }
+  wxRender();
+}
+setInterval(wxPoll, 30000); setTimeout(wxPoll, 1500); setInterval(wxRender, 60000);
+$('wx-pop').addEventListener('click', e => {
+  e.stopPropagation(); touched();
+  const k = $('wx-pop').dataset.key; if (!k) return;
+  wxMark(k);                                // tapped or closed: it goes to the corner badge
+  if (!e.target.closest('.wx-x')) wxFull(k);
+  wxRender();
+});
+$('wx-chip').addEventListener('click', e => { e.stopPropagation(); touched(); wxFull($('wx-chip').dataset.key); });
+$('wx-full').addEventListener('click', e => {
+  e.stopPropagation(); touched();
+  const t = e.target.closest('.tabs button');
+  if (t) { wxMark(t.dataset.k); wxFull(t.dataset.k); return; }
+  if (e.target.closest('.wx-x') || e.target === $('wx-full')) { $('wx-full').classList.remove('show'); wxRender(); }
 });
 
 setTimeout(() => location.reload(), 24 * 3600 * 1000);  // keep the browser fresh
@@ -5784,6 +5950,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, "application/json", json.dumps(body, separators=(",", ":")).encode())
         elif path == "/api/traffic":
             self._send(200, "application/json", json.dumps(get_traffic()).encode())
+        elif path == "/api/wx-alerts":
+            self._send(200, "application/json", json.dumps(wx_alerts()).encode())
         elif path == "/api/aircraft":
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             g = lambda k: (q.get(k) or [""])[0]
@@ -6000,6 +6168,28 @@ PHONE_PAGE = r"""<!doctype html>
   #alert .t div:nth-child(2) { font-size:19px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #alert .t div:nth-child(3) { font-size:13px; }
   #alert .ax { width:32px; height:32px; border-radius:50%; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.7); text-align:center; line-height:30px; flex:none; }
+  #alert.heli { background:#ffd400; color:#111; border-color:#111; } #alert.heli .ax { border-color:rgba(0,0,0,.6); background:rgba(0,0,0,.08); }
+  #alert.mil { background:#4b5320; border-color:#e8e2c4; }
+  /* weather warnings: full banner until tapped or closed, then a slim bar until the warning ends */
+  #wxalert { margin:4px 14px 10px; background:#c8102e; color:#fff; border:2px solid #fff; border-radius:16px; padding:10px 12px; display:none;
+             box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  #wxalert.on { display:block; }
+  #wxalert .r { display:flex; align-items:center; gap:10px; }
+  #wxalert svg { width:44px; height:44px; flex:none; }
+  #wxalert .t { flex:1; min-width:0; } #wxalert .t div:first-child { font-size:11px; font-weight:800; letter-spacing:.12em; }
+  #wxalert .t div:nth-child(2) { font-size:20px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #wxalert .t div:nth-child(3) { font-size:13px; font-weight:600; }
+  #wxalert .todo { margin-top:8px; background:rgba(0,0,0,.25); border-radius:10px; padding:7px 10px; font-size:14px; font-weight:600; line-height:1.3; }
+  #wxalert .todo b { font-size:10.5px; letter-spacing:.1em; margin-right:6px; }
+  #wxalert .ax { width:32px; height:32px; border-radius:50%; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.7); text-align:center; line-height:30px; flex:none; }
+  #wxalert.slim { padding:6px 12px; border-radius:22px; border-width:1.5px; }
+  #wxalert.slim svg { width:26px; height:26px; } #wxalert.slim .s { flex:1; font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #wxalert.slim .s small { font-weight:600; opacity:.9; font-size:13px; margin-left:6px; }
+  .wxt h4 { margin:12px 0 2px; font-size:12px; letter-spacing:.12em; color:#ff8a9a; } .wxt p { margin:0 0 10px; }
+  .wxhd { background:#c8102e; color:#fff; margin:-18px -16px 10px; padding:16px 56px 12px 16px; border-radius:22px 22px 0 0; text-transform:none; letter-spacing:0; line-height:1.3; }
+  .wxhd b { display:block; font-size:22px; } .wxhd span { font-size:13px; font-weight:600; }
+  .wxtabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; } .wxtabs button { font:inherit; font-size:12px; font-weight:700; color:#ffb3bd;
+    background:#1a2433; border:1px solid #3a4656; border-radius:8px; padding:4px 8px; } .wxtabs button.on { background:#c8102e; color:#fff; border-color:#fff; }
   /* tab bar */
   nav { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; background:#0b1724;
         border-top:1px solid var(--line); padding:6px 4px calc(var(--sab) + 6px); }
@@ -6075,6 +6265,7 @@ PHONE_PAGE = r"""<!doctype html>
 </style>
 </head><body>
 <header><h1 id="title">Lake</h1><div id="upd"></div></header>
+<div id="wxalert"></div>
 <div id="alert"></div>
 <main>
   <div class="offline" id="offline">Can't reach the lake display right now. Showing the last data received.</div>
@@ -6581,12 +6772,16 @@ $('pm-marks').addEventListener('click', e => {   // tap a boat on the map: jump 
 // Barometer / Rain pop-ups: tap the card, tap anywhere to close
 let bxKind = null;
 function bxFill() {
+  if (bxKind && bxKind.startsWith('wx:')) return wxFill(bxKind.slice(3));
   const W = (S && S.weather) || {};
   $('bx-title').textContent = bxKind === 'baro' ? 'Barometer' : 'Rain, last 12 months';
   $('bx-body').innerHTML = bxKind === 'baro' ? baroPop(W.baro, W.days) : rainPop(W.rain, true);
 }
 document.querySelectorAll('.bx-tap').forEach(t => t.addEventListener('click', () => { bxKind = t.dataset.pop; bxFill(); $('bx-back').classList.add('show'); }));
-$('bx-back').addEventListener('click', () => { bxKind = null; $('bx-back').classList.remove('show'); });
+$('bx-back').addEventListener('click', e => {
+  const t = e.target.closest('.wxtabs button');
+  if (t) { wxMark(t.dataset.k); bxKind = 'wx:' + t.dataset.k; bxFill(); wxRender(); return; }
+  bxKind = null; $('bx-back').classList.remove('show'); });
 function renderWeather() {
   const W = S.weather; if (!W) return;
   const F = W.forecast, T = W.temp, Wd = W.wind, R = W.rain, B = W.baro, So = W.solar;
@@ -6906,7 +7101,7 @@ async function clearOldNotifications() {   // remove lock-screen alerts for airc
     if (!('serviceWorker' in navigator)) return;
     const reg = await navigator.serviceWorker.getRegistration('/'); if (!reg || !reg.getNotifications) return;
     const active = new Set((tData ? tData.aircraft : []).filter(alerting).map(a => a.hex));
-    (await reg.getNotifications()).forEach(n => { if (n.tag && !active.has(n.tag)) n.close(); });
+    (await reg.getNotifications()).forEach(n => { if (n.tag && !n.tag.startsWith('wx-') && !active.has(n.tag)) n.close(); });
   } catch (e) {}
 }
 function startTraffic() { if (tOn) return; tOn = true; tLayout(); tList(); tRefresh(); tPoll = setInterval(tRefresh, 5000); tTick = setInterval(tDraw, 1000); }
@@ -6967,11 +7162,13 @@ function checkAlerts() {
   const a = list[0], heli = isHeli(a), mil = a.kind === 'military';
   let rel = '';
   if (a.trk != null) { const off = Math.abs(((a.trk - (a.brg + 180) % 360) % 360 + 540) % 360 - 180); rel = off < 45 ? ` · toward ${CFG.label}` : off > 135 ? ' · moving away' : ' · passing by'; }
+  const fg = mil ? '#fff' : '#111', bg = mil ? '#4b5320' : '#ffd400';   // military olive drab, helicopters yellow
+  box.classList.toggle('mil', mil); box.classList.toggle('heli', !mil);
   box.dataset.hex = a.hex;
-  box.innerHTML = (milKind(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})">${milSvg(milKind(a), '#fff', true, '#c8102e', '#fff', true)}</g></svg>`
-    : isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg('#fff', true, '#c8102e', '#fff')}</g></svg>`
-    : heli ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})"><path d="${HELI_BODY}" fill="#fff" transform="scale(1.5)"/><g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="#fff"/></g></g></g></svg>`
-      : `<svg viewBox="-24 -24 48 48"><circle r="21" fill="none" stroke="#fff" stroke-width="3"/><path d="M0,-17 L4,-5.5 L16.2,-5.3 L6.5,2 L10,13.8 L0,6.8 L-10,13.8 L-6.5,2 L-16.2,-5.3 L-4,-5.5 Z" fill="#fff"/></svg>`) +
+  box.innerHTML = (milKind(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})">${milSvg(milKind(a), fg, true, bg, fg, true)}</g></svg>`
+    : isChinook(a) ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0}) scale(1.2)">${chinookSvg(fg, true, bg, fg)}</g></svg>`
+    : heli ? `<svg viewBox="-24 -24 48 48"><g transform="rotate(${a.trk || 0})"><path d="${HELI_BODY}" fill="${fg}" transform="scale(1.5)"/><g transform="translate(0,-3)"><g class="rotor"><path d="M-20,-1.6 L20,-1.6 L20,1.6 L-20,1.6 Z M-1.6,-20 L1.6,-20 L1.6,20 L-1.6,20 Z" fill="${fg}"/></g></g></g></svg>`
+      : `<svg viewBox="-24 -24 48 48"><circle r="21" fill="none" stroke="${fg}" stroke-width="3"/><path d="M0,-17 L4,-5.5 L16.2,-5.3 L6.5,2 L10,13.8 L0,6.8 L-10,13.8 L-6.5,2 L-16.2,-5.3 L-4,-5.5 Z" fill="${fg}"/></svg>`) +
     `<div class="t"><div>${mil && heli ? 'MILITARY HELICOPTER' : heli ? 'HELICOPTER' : 'MILITARY AIRCRAFT'} NEARBY${list.length > 1 ? ` · +${list.length - 1}` : ''}</div>` +
     `<div>${esc(nameOf(a))} · ${esc((a.typeName || a.type || '').replace(/ helicopter$/i, ''))}</div>` +
     `<div>${nm(a.dist)} NM ${cmp16(a.brg)} · ${altLong(a.alt)}${a.trk != null ? ' · heading ' + cmp16(a.trk) : ''}${rel}</div></div><div class="ax" id="ax">✕</div>`;
@@ -6986,6 +7183,47 @@ $('alert').addEventListener('click', e => {
   go('traffic'); openSheet(hex);
 });
 
+// ------------------------------------------------------------------ weather warnings
+var wxLabel = CFG.label;
+__WXJS__
+var wxList = [], wxSeen = {};
+try { wxSeen = JSON.parse(localStorage.getItem('lw-wxseen') || '{}'); } catch (e) {}
+const wxMark = k => { wxSeen[k] = Date.now(); for (const x in wxSeen) if (Date.now() - wxSeen[x] > 4 * 86400e3) delete wxSeen[x];
+  try { localStorage.setItem('lw-wxseen', JSON.stringify(wxSeen)); } catch (e) {} };
+const wxT = t => wxTime(t).replace(/<\/?i>/g, '');
+const wxLive = () => wxList.filter(a => !a.ends || a.ends > Date.now() / 1000);
+function wxRender() {
+  const live = wxLive(), fresh = live.filter(a => !wxSeen[a.key]), box = $('wxalert');
+  const a = fresh[0] || live[0];
+  if (!a) { box.className = ''; box.dataset.key = ''; return; }
+  box.dataset.key = a.key;
+  if (fresh.length) {
+    const soon = a.starts && a.starts > Date.now() / 1000 + 300;
+    box.className = 'on';
+    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="t"><div>${a.source === 'nws' ? 'NATIONAL WEATHER SERVICE' : 'WEATHER STATION'}${fresh.length > 1 ? ` \u00B7 +${fresh.length - 1}` : ''}</div>` +
+      `<div>${esc(a.event)}</div><div>${soon ? 'Starts ' + wxT(a.starts) + ' \u00B7 ' : ''}${a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</div></div><div class="ax">\u2715</div></div>` +
+      (a.todo || a.what ? `<div class="todo"><b>${a.todo ? 'WHAT TO DO' : 'WHAT'}</b>${esc(a.todo || a.what)}</div>` : '');
+  } else {
+    box.className = 'on slim';
+    box.innerHTML = `<div class="r">${wxIcon(a)}<div class="s">${esc(a.event)}${a.ends ? `<small>until ${wxT(a.ends)}</small>` : ''}${live.length > 1 ? `<small>+${live.length - 1}</small>` : ''}</div><div>\u203A</div></div>`;
+  }
+  if (bxKind && bxKind.startsWith('wx:') && $('bx-back').classList.contains('show')) bxFill();
+}
+function wxFill(key) {
+  const live = wxLive(), a = live.find(x => x.key === key) || live[0];
+  if (!a) { $('bx-back').classList.remove('show'); bxKind = null; return; }
+  $('bx-title').innerHTML = `<div class="wxhd"><b>${esc(a.event)}</b><span>${a.ends ? 'Until ' + wxT(a.ends) + ' \u00B7 ' : ''}${esc(a.area)}${wxWhere(a)}</span></div>`;
+  $('bx-body').innerHTML = (live.length > 1 ? `<div class="wxtabs">${live.map(x => `<button data-k="${esc(x.key)}" class="${x.key === a.key ? 'on' : ''}">${esc(x.event)}</button>`).join('')}</div>` : '') +
+    `<div class="wxt">${wxParas(a)}<p style="color:#8aa0b8;font-size:13px">${a.sent ? 'Issued ' + wxT(a.sent) + ' by ' : ''}${esc(a.sender)}</p></div>`;
+}
+function wxOpen(key) { wxMark(key); bxKind = 'wx:' + key; bxFill(); $('bx-back').classList.add('show'); wxRender(); }
+$('wxalert').addEventListener('click', e => {
+  const k = $('wxalert').dataset.key; if (!k) return;
+  if (e.target.closest('.ax')) { wxMark(k); wxRender(); return; }
+  wxOpen(k);
+});
+async function wxPoll() { try { wxList = (await api('/api/wx-alerts')).alerts || []; } catch (e) { return; } wxRender(); }
+
 // ------------------------------------------------------------------ push notifications
 const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -6995,7 +7233,7 @@ async function pushUI() {
   $('pushon').style.display = sub ? 'none' : ''; $('pushtest').style.display = sub ? '' : 'none'; $('pushoff').style.display = sub ? '' : 'none';
   if (!pushOK) $('pushmsg').textContent = standalone ? 'This phone does not support notifications (iOS 16.4 or newer is needed).'
     : 'To get alerts, add Lakewatch to your Home Screen first (Share \u2192 Add to Home Screen), then open it from there.';
-  else if (sub) $('pushmsg').textContent = `Alerts are on for this phone: helicopters and military aircraft within ${CFG.alertNm} NM.`;
+  else if (sub) $('pushmsg').textContent = `Alerts are on for this phone: weather warnings, and helicopters and military aircraft within ${CFG.alertNm} NM.`;
   else if (Notification.permission === 'denied') $('pushmsg').textContent = 'Notifications are blocked. Turn them on in Settings \u2192 Notifications \u2192 Lakewatch.';
   $('pushon').disabled = !pushOK;
 }
@@ -7029,13 +7267,18 @@ pushUI();
 
 // ------------------------------------------------------------------ start
 refresh(); setInterval(refresh, 30000);
+wxPoll(); setInterval(wxPoll, 30000);
 setInterval(() => { if (!tOn) tRefresh(); }, 20000); tRefresh();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); tRefresh(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); tRefresh(); wxPoll(); } });
 let startPane = 'weather';             // the app opens on Weather, like the display; an update reload keeps the page you were on
 try { if (location.search.startsWith('?v=')) startPane = sessionStorage.getItem('lw-pane') || 'weather'; } catch (e) {}
 if (location.search.startsWith('?v=')) history.replaceState(null, '', '/');
 const linkHex = new URLSearchParams(location.search).get('hex');      // opened from an alert notification
-if (linkHex) {
+const linkWx = new URLSearchParams(location.search).get('wx');        // opened from a weather warning notification
+if (linkWx) {
+  history.replaceState(null, '', '/'); go('weather');
+  (async function wait(n) { if (wxList.length) wxOpen(linkWx); else if (n < 20) setTimeout(() => wait(n + 1), 500); })(0);
+} else if (linkHex) {
   history.replaceState(null, '', '/');
   go('traffic');
   (async function wait(n) {
@@ -7048,8 +7291,8 @@ if (linkHex) {
 </body></html>
 """
 
-PAGE = PAGE.replace("__MILICONS__", MIL_JS)
-PHONE_PAGE = PHONE_PAGE.replace("__MILICONS__", MIL_JS)
+PAGE = PAGE.replace("__MILICONS__", MIL_JS).replace("__WXJS__", WX_JS)
+PHONE_PAGE = PHONE_PAGE.replace("__MILICONS__", MIL_JS).replace("__WXJS__", WX_JS)
 SKY_JS = PAGE[PAGE.index("const ICONS = {"):PAGE.index("function moonPhase")]
 # The phone's Weather and METAR pages draw the sun path and moon phases with the display's own code.
 SKY_JS += (PAGE[PAGE.index("function drawSun("):PAGE.index("function renderWeather(")] +
@@ -7252,6 +7495,210 @@ def push_alert_loop():
         time.sleep(30)
 
 
+# ------------------------------------------------------- weather warnings ---
+# NWS warnings for the counties above, plus lightning and freeze alerts from the
+# weather station. The display and phone show them as red pop-ups; phones that
+# turned on alerts also get a lock-screen notice.
+
+NWS_ALERTS_URL = "https://api.weather.gov/alerts/active?area=VA&status=actual"
+WX_KIND = [("Tornado", "tornado"), ("Thunderstorm", "storm"), ("Flood", "flood"), ("Ice", "ice"),
+           ("Winter", "snow"), ("Blizzard", "snow"), ("Wind", "wind")]
+_wxalerts = {"alerts": [], "checked": 0, "error": None}
+_wx_pushed = {}      # alert key -> time a push went out
+_lightning_ep = None # [first, last] strike time of the current nearby storm
+
+
+def _inside(lat, lon, geom):
+    """Is the point inside a GeoJSON Polygon / MultiPolygon (outer rings only)?"""
+    if not geom:
+        return None
+    polys = [geom["coordinates"]] if geom.get("type") == "Polygon" else geom.get("coordinates") or []
+    for poly in polys:
+        ring, inside = poly[0], False
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+            if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+        if inside:
+            return True
+    return False
+
+
+def _nws_section(text, *names):
+    """'HAZARD...60 mph wind gusts.' or '* WHAT...Heavy snow.' from an NWS description."""
+    for n in names:
+        m = re.search(r"(?:^|\n)\s*\*?\s*" + n + r"\.\.\.(.+?)(?=\n\s*\n|\n\s*\*|\n[A-Z ]{4,}\.\.\.|$)", text or "", re.S)
+        if m:
+            return " ".join(m.group(1).split())
+    return ""
+
+
+def _first_sentences(text, limit=170):
+    t = " ".join((text or "").split())
+    out = ""
+    for sent in re.split(r"(?<=[.!])\s+", t):
+        if out and len(out) + len(sent) > limit:
+            break
+        out = (out + " " + sent).strip()
+    if len(out) > limit + 60:
+        out = out[:limit].rsplit(" ", 1)[0] + "\u2026"
+    return out[:1].upper() + out[1:].lower() if out.isupper() else out
+
+
+def _ts(iso):
+    try:
+        return datetime.fromisoformat(iso).timestamp() if iso else None
+    except ValueError:
+        return None
+
+
+def nws_alerts():
+    req = urllib.request.Request(NWS_ALERTS_URL, headers={"User-Agent": USER_AGENT, "Accept": "application/geo+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        feats = json.loads(r.read()).get("features", [])
+    out, now = [], time.time()
+    for f in feats:
+        p = f.get("properties") or {}
+        ev = p.get("event", "")
+        if ev not in WX_ALERT_EVENTS or p.get("messageType") == "Cancel":
+            continue
+        same = [c for c in (p.get("geocode") or {}).get("SAME", []) if c in WX_ALERT_COUNTIES]
+        if not same:
+            continue
+        vtec = ((p.get("parameters") or {}).get("VTEC") or [""])[0]
+        m = re.match(r"/\w\.(\w+)\.(\w+)\.(\w+)\.(\w)\.(\d+)\.", vtec)
+        if m and m.group(1) in ("CAN", "EXP"):
+            continue
+        ends = _ts(p.get("ends")) or _ts(p.get("expires"))
+        if ends and ends < now:
+            continue
+        names = [WX_ALERT_COUNTIES[c] for c in WX_ALERT_COUNTIES if c in same]
+        here = _inside(RADAR_LAT, RADAR_LON, f.get("geometry"))
+        desc, instr = p.get("description") or "", p.get("instruction") or ""
+        what = _nws_section(desc, "HAZARD", "WHAT")
+        out.append({
+            "key": ".".join(m.group(2, 3, 4, 5)) if m else p.get("id", ""), "event": ev, "source": "nws",
+            "kind": next((k for w, k in WX_KIND if w in ev), "storm"),
+            "area": " and ".join(names) + (" counties" if len(names) > 1 else " County"),
+            "here": here, "starts": _ts(p.get("onset")) or _ts(p.get("effective")), "ends": ends,
+            "sent": _ts(p.get("sent")), "what": _first_sentences(what, 140),
+            "todo": _first_sentences(instr), "headline": p.get("headline") or ev,
+            "text": desc.strip(), "instruction": instr.strip(), "sender": p.get("senderName") or "NWS"})
+    merged = {}
+    for a in out:                     # one warning can come in several pieces (one per county); join them
+        b = merged.get(a["key"])
+        if not b:
+            merged[a["key"]] = a
+            continue
+        names = [n for n in WX_ALERT_COUNTIES.values() if n in b["area"] or n in a["area"]]
+        b["area"] = " and ".join(names) + (" counties" if len(names) > 1 else " County")
+        b["here"] = True if True in (a["here"], b["here"]) else b["here"] if b["here"] is not None else a["here"]
+        b["ends"] = max(filter(None, [a["ends"], b["ends"]]), default=None)
+    return sorted(merged.values(), key=lambda a: WX_ALERT_EVENTS.index(a["event"]))
+
+
+def station_alerts():
+    """Lightning close by and freezing temperatures, from a live weather station (Tempest)."""
+    out, now = [], time.time()
+    with _st_lock:
+        hist = list(_station["history"][-90:])
+        strike = dict(_station["last_strike"]) if _station.get("last_strike") else None
+        brand = _station.get("brand") or "Station"
+    if not hist:
+        return out
+    last = hist[-1]
+    try:
+        if (datetime.now() - datetime.fromisoformat(last["t"])).total_seconds() > STATION_STALE_MIN * 60:
+            return out
+    except (KeyError, ValueError):
+        return out
+    st = (strike or {}).get("ts") or last.get("lightning_time")
+    km = (strike or {}).get("km") if strike and strike.get("ts") == st else last.get("lightning_km")
+    global _lightning_ep
+    if LIGHTNING_ALERT_MI and st and km and now - st < 30 * 60 and km * 0.621371 <= LIGHTNING_ALERT_MI:
+        mi = max(1, round(km * 0.621371))
+        if not _lightning_ep or st - _lightning_ep[1] > 30 * 60:     # a new storm: a new pop-up, even if the last one was closed
+            _lightning_ep = [st, st]
+        _lightning_ep[1] = max(_lightning_ep[1], st)
+        out.append({"key": f"lightning-{int(_lightning_ep[0])}", "event": "Lightning Nearby", "source": "station",
+                    "kind": "lightning", "area": f"About {mi} mile{'s' if mi != 1 else ''} from {RADAR_LABEL}",
+                    "here": True, "starts": st, "ends": st + 30 * 60, "sent": st,
+                    "what": f"Last strike {datetime.fromtimestamp(st).strftime('%-I:%M %p')}, about {mi} miles away.",
+                    "todo": "Get off the lake and go indoors. Stay in for 30 minutes after the last thunder.",
+                    "headline": "Lightning nearby", "text": f"The {brand} weather station picked up a lightning strike about {mi} miles from {RADAR_LABEL} "
+                    f"at {datetime.fromtimestamp(st).strftime('%-I:%M %p')}. It counts strikes it can hear; the distance is an estimate.",
+                    "instruction": "If you can hear thunder, you are close enough to be struck. Get off the water and away from docks, "
+                    "and wait 30 minutes after the last strike before going back out.", "sender": f"{brand} weather station"})
+    temps = [(datetime.fromisoformat(r["t"]).timestamp(), r["tempf"]) for r in hist if r.get("tempf") is not None]
+    if FREEZE_ALERT_F is not None and temps:
+        t_now = temps[-1][1]
+        old = [t for ts, t in temps if now - ts > 50 * 60]
+        rate = (t_now - old[-1]) if old else 0          # degrees in the last hour or so
+        if t_now <= FREEZE_ALERT_F or (t_now <= FREEZE_ALERT_F + 3 and rate < -0.5):
+            day = (datetime.now() - timedelta(hours=12)).strftime("%Y%m%d")   # one per night, noon to noon
+            out.append({"key": "freeze-" + day, "event": "Freeze Alert", "source": "station", "kind": "freeze",
+                        "area": f"{round(t_now)}\u00b0F at {RADAR_LABEL}" + (" and falling" if rate < -0.5 else ""),
+                        "here": True, "starts": now, "ends": None, "sent": now,
+                        "what": f"{round(t_now)}\u00b0F now" + (f", down {abs(round(rate))}\u00b0 in the last hour" if rate <= -1 else ""),
+                        "todo": "Protect outdoor pipes and plants, and check the boat and lift.",
+                        "headline": "Freezing temperatures", "text": f"The weather station reads {round(t_now)}\u00b0F at {RADAR_LABEL}.",
+                        "instruction": "Drip faucets on outside walls, cover outdoor spigots and plants, and drain or heat any water "
+                        "lines on the dock or boat.", "sender": f"{brand} weather station"})
+    return out
+
+
+def wx_alerts():
+    with _lock:
+        return dict(_wxalerts)
+
+
+WX_PUSHED_FILE = DATA_DIR / "wx_pushed.json"
+
+
+def wx_alert_loop():
+    global _wxalerts
+    nws, nws_at, err = [], 0, None
+    try:                                # warnings already sent to phones (so a restart doesn't send them again)
+        _wx_pushed.update(json.loads(WX_PUSHED_FILE.read_text()))
+    except Exception:
+        pass
+    while True:
+        now = time.time()
+        if WX_ALERTS and now - nws_at >= 60:
+            try:
+                nws, err = nws_alerts(), None
+            except Exception as e:
+                err = str(e)
+                print(f"NWS alerts: {e}", flush=True)
+                nws = [a for a in nws if not a["ends"] or a["ends"] > now]   # keep the last list while offline
+            nws_at = now
+        try:
+            local = station_alerts()
+        except Exception as e:
+            print(f"station alerts: {e}", flush=True)
+            local = []
+        alerts = nws + local
+        with _lock:
+            _wxalerts = {"alerts": alerts, "checked": nws_at, "error": err}
+        if PHONE_PORT and alerts and push_subs():
+            for a in alerts:
+                if a["key"] in _wx_pushed:
+                    continue
+                _wx_pushed[a["key"]] = now
+                until = f"Until {datetime.fromtimestamp(a['ends']).strftime('%-I:%M %p')}" if a.get("ends") else ""
+                if a.get("ends") and datetime.fromtimestamp(a["ends"]).date() != datetime.now().date():
+                    until = f"Until {datetime.fromtimestamp(a['ends']).strftime('%a %-I:%M %p')}"
+                try:
+                    DATA_DIR.mkdir(exist_ok=True)
+                    WX_PUSHED_FILE.write_text(json.dumps(_wx_pushed))
+                    push_all({"title": a["event"], "body": " \u00b7 ".join(x for x in (a["area"], until) if x) +
+                              (f". {a['todo']}" if a.get("todo") else ""), "tag": "wx-" + a["key"], "url": "/?wx=" + a["key"]})
+                except Exception as e:
+                    print(f"weather push: {e}", flush=True)
+        for k in [k for k, t in _wx_pushed.items() if now - t > 3 * 86400]:
+            del _wx_pushed[k]
+        time.sleep(20)
+
+
 SW_JS = b"""self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
@@ -7260,7 +7707,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'Lakewatch',
     {body: d.body || '', icon: '/icon-180.png', badge: '/icon-180.png', tag: d.tag, data: {url: d.url || '/'}})
     .then(() => d.active ? self.registration.getNotifications() : [])
-    .then(list => list.forEach(n => { if (n.tag && n.tag !== d.tag && !d.active.includes(n.tag)) n.close(); }))
+    .then(list => list.forEach(n => { if (n.tag && !n.tag.startsWith('wx-') && n.tag !== d.tag && !d.active.includes(n.tag)) n.close(); }))
     .catch(() => {}));
 });
 self.addEventListener('notificationclick', e => {
@@ -7321,7 +7768,7 @@ class PhoneHandler(Handler):
             return self._send(200, "text/html; charset=utf-8", page.encode())
         if path == "/api/push-key":
             return self._send(200, "application/json", json.dumps({"key": push_public_key()}).encode())
-        if path.startswith(("/api/status", "/api/level-history", "/api/traffic", "/api/aircraft", "/chart/", "/stock/", "/lakemap/")):
+        if path.startswith(("/api/status", "/api/level-history", "/api/traffic", "/api/wx-alerts", "/api/aircraft", "/chart/", "/stock/", "/lakemap/")):
             self._app_version = True
             return super().do_GET()
         self._send(404, "text/plain", b"not found")
@@ -7348,7 +7795,7 @@ class PhoneHandler(Handler):
                 try:
                     ok = sub["endpoint"].startswith("https://") and send_push(sub, {
                         "title": "Lakewatch alerts are on",
-                        "body": f"You'll get a notice when a helicopter or military aircraft is within {ALERT_RANGE_NM} NM of {RADAR_LABEL}.",
+                        "body": f"You'll get a notice for weather warnings, and when a helicopter or military aircraft is within {ALERT_RANGE_NM} NM of {RADAR_LABEL}.",
                         "url": "/"})
                 except Exception as e:
                     print(f"test push: {e}", flush=True)
@@ -7389,6 +7836,7 @@ def main():
     threading.Thread(target=lakemap_loop, daemon=True).start()
     threading.Thread(target=stock_prefetch_loop, daemon=True).start()
     threading.Thread(target=vrs_prewarm_loop, daemon=True).start()
+    threading.Thread(target=wx_alert_loop, daemon=True).start()
     if STATION_PORT:
         try:
             st_srv = ThreadingHTTPServer(("0.0.0.0", STATION_PORT), StationHandler)

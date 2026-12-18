@@ -14,6 +14,7 @@ L._status = {"level_ft":793.36,"direction":"rising","rate_ft_per_hr":0.03,"readi
   "full_pond_ft":795.0,"water_temp_f":48.2,"water_temp_delta":-0.1,"water_temp_time":time.strftime("%Y-%m-%dT%H:%M:00", time.localtime(time.time()-31*3600)),"chart_version":"1","weather": L.summarize_weather(F.build())}
 L.ALERT_RANGE_NM = 0; L.updater_loop = lambda: None; L.STATUS_FILE = L.DATA_DIR/"none.json"; L.station_load = lambda: None
 L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0
+L.wx_alert_loop = lambda: None; import wx_alerts_fake; L._wxalerts = wx_alerts_fake.build(os.environ["WXALERTS"]) if os.environ.get("WXALERTS") else {"alerts": []}
 L.flow_loop = lambda: None; L._flow = {} if os.environ.get("NOFLOW") else flow_fake.build()
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 H0 = (37.19986, -79.77435)
