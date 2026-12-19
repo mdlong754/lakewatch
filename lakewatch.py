@@ -4997,7 +4997,7 @@ const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
 const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
 const CITY_MIN_POP = 95000;          // Roanoke-size and larger, plus a few regional cities:
 const CITY_FILTER = `(POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
-                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')) AND PLACE_NAME NOT IN ('Lexington-Fayette', 'Hampton', 'Chesapeake')`;
+                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')) AND PLACE_NAME NOT IN ('Lexington-Fayette', 'Hampton', 'Chesapeake', 'Winston-Salem', 'High Point', 'Cary', 'Concord')`;
 const EXTRA_CITIES = [['Lexington', 38.0406, -84.5037]];   // drawn here so the label reads "Lexington", not "Lexington-Fayette"
 const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
 const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
@@ -6949,7 +6949,7 @@ const NM_CARTO = 'https://carto.nationalmap.gov/arcgis/rest/services/';
 const NM_HYDRO = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/export';
 const CITY_MIN_POP = 95000;          // Roanoke-size and larger, plus a few regional cities:
 const CITY_FILTER = `(POPULATION >= ${CITY_MIN_POP} OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)` +
-                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')) AND PLACE_NAME NOT IN ('Lexington-Fayette', 'Hampton', 'Chesapeake')`;
+                    ` OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston')) AND PLACE_NAME NOT IN ('Lexington-Fayette', 'Hampton', 'Chesapeake', 'Winston-Salem', 'High Point', 'Cary', 'Concord')`;
 const EXTRA_CITIES = [['Lexington', 38.0406, -84.5037]];   // drawn here so the label reads "Lexington", not "Lexington-Fayette"
 const NOLINE = {type: 'esriSLS', style: 'esriSLSNull', color: [0, 0, 0, 0], width: 0};
 const dyn = (id, src, extra) => Object.assign({id, source: {type: 'mapLayer', mapLayerId: src}, minScale: 0, maxScale: 0}, extra);
@@ -8078,7 +8078,7 @@ def map_check():
         "cities": ("https://carto.nationalmap.gov/arcgis/rest/services/govunits/MapServer/export",
                    [dyn(921, 24, {"definitionExpression": "(POPULATION >= 95000 OR (STATE_NAME = 'Kentucky' AND POPULATION >= 60000)"
                                                            " OR (STATE_NAME = 'West Virginia' AND PLACE_NAME = 'Charleston'))"
-                                                           " AND PLACE_NAME NOT IN ('Lexington-Fayette', 'Hampton', 'Chesapeake')", "drawingInfo": {"renderer": {"type": "simple",
+                                                           " AND PLACE_NAME NOT IN ('Lexington-Fayette', 'Hampton', 'Chesapeake', 'Winston-Salem', 'High Point', 'Cary', 'Concord')", "drawingInfo": {"renderer": {"type": "simple",
                     "symbol": {"type": "esriSFS", "style": "esriSFSNull", "color": [0, 0, 0, 0], "outline": noline}},
                     "showLabels": True, "labelingInfo": [{"labelExpression": "[PLACE_NAME]", "useCodedValues": False,
                     "minScale": 0, "maxScale": 0, "labelPlacement": "esriServerPolygonPlacementAlwaysHorizontal",
