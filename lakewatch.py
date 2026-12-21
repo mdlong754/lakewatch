@@ -3979,10 +3979,10 @@ PAGE = r"""<!doctype html>
   .dclose { position:absolute; right:.8vw; top:1vh; width:6vh; height:6vh; border-radius:50%; background:rgba(0,0,0,.65);
     color:#fff; font-size:3.6vh; line-height:6vh; text-align:center; border:.2vh solid rgba(255,255,255,.5); }
   .dbody { padding:1.2vh 1.2vw 0; display:flex; flex-direction:column; gap:1vh; min-height:0; }
-  .dtitle { display:flex; align-items:baseline; gap:.8vw; flex-wrap:wrap; }
+  .dtitle { display:flex; align-items:center; gap:.8vw; flex-wrap:wrap; }
   .dtitle b { font-size:4.6vh; line-height:1; }
   .dtitle .reg { font-size:2vh; padding:.2vh .6vw; border:.15vh solid #56708a; border-radius:.5vh; color:#cfe0f0; }
-  .dsub { font-size:2.1vh; color:#9fb3c8; margin-top:-.3vh; }
+  .dsub { font-size:2.1vh; color:#9fb3c8; margin-top:.3vh; }
   .droute { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; background:#111c27; border-radius:.8vh; padding:1vh .8vw; }
   .droute .ap b { display:block; font-size:3.6vh; line-height:1; }
   .droute .ap span { display:block; font-size:1.6vh; color:#9fb3c8; margin-top:.4vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
