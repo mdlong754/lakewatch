@@ -102,7 +102,7 @@ The display works with two kinds of home weather station: a **Tempest** (includi
 
 **How to tell where the numbers come from:** each panel on the weather screen has a small tag on its top border. A green **STATION** tag means it's showing the station's readings, and an orange **OPEN-METEO** tag means it's showing estimates. The bottom-right corner shows the overall status:
 
-- **Tempest station · live** or **Ecowitt station · live** (green dot): the station is reporting.
+- **Tempest Live - STB** or **Ecowitt live** (green dot): the station is reporting.
 - **Tempest station offline 25 min · using Open-Meteo** (orange dot): nothing has arrived from the station for more than 10 minutes, so the screen has switched back to estimates. It switches back to the station by itself as soon as readings return.
 - **Open-Meteo estimates** (blue dot): no station has ever reported.
 
@@ -114,7 +114,7 @@ There's nothing to set up on the Pi. The Tempest hub sends its readings over the
 
 1. Set up the Tempest with the Tempest app, following its instructions, and connect the hub to your dad's Wi-Fi. The hub only uses 2.4 GHz Wi-Fi.
 2. Make sure the hub and the Pi are on the **same** Wi-Fi network. If the router has a separate "guest" or "smart home/IoT" network, put both devices on the same one. Those separate networks usually block devices from seeing each other.
-3. Within a minute or two of the hub coming online, the weather screen's tags turn green and the corner says "Tempest station · live". The wind compass then updates every 20 seconds.
+3. Within a minute or two of the hub coming online, the weather screen's tags turn green and the corner says "Tempest Live - STB". The wind compass then updates every 20 seconds.
 
 **Rain with a Tempest:** the hub reports rain minute by minute, and the display adds it up into today's total. For days before the Tempest was installed, the month and year totals use Open-Meteo's estimates, and they switch to the Tempest's own numbers day by day after that.
 

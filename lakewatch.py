@@ -4875,10 +4875,10 @@ function renderWeather(W) {
   const age = m => m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} days`;
   let txt, cls;
   const brand = st2.brand && st2.brand !== 'Station' ? st2.brand : 'Weather station';
-  if (st2.fresh) { txt = `${brand} live`; cls = 'ok'; }
-  else if (st2.seen) { txt = `${brand} offline ${age(st2.age_min || 0)} &middot; Open-Meteo`; cls = 'warn'; }
-  else { txt = 'Open-Meteo estimates'; cls = 'info'; }
-  $('w-place').innerHTML = `<i class="dot ${cls}"></i>${txt} &middot; ${W.place}`;
+  if (st2.fresh) { txt = brand === 'Tempest' ? 'Tempest Live - STB' : `${brand} live &middot; ${W.place}`; cls = 'ok'; }
+  else if (st2.seen) { txt = `${brand} offline ${age(st2.age_min || 0)} &middot; Open-Meteo &middot; ${W.place}`; cls = 'warn'; }
+  else { txt = `Open-Meteo estimates &middot; ${W.place}`; cls = 'info'; }
+  $('w-place').innerHTML = `<i class="dot ${cls}"></i>${txt}`;
 }
 function tickClock() {
   const d = new Date();
@@ -6922,7 +6922,8 @@ function renderWeather() {
     el.className = 'src ' + v; el.textContent = v === 'station' ? 'STATION' : 'MODEL';
   });
   const st = W.station || {};
-  $('w-srcline').textContent = (st.fresh ? `${st.brand || 'Weather'} station live` : 'Open-Meteo estimates') + ' · ' + W.place;
+  $('w-srcline').textContent = st.fresh && st.brand === 'Tempest' ? 'Tempest Live - STB'
+    : (st.fresh ? `${st.brand || 'Weather'} station live` : 'Open-Meteo estimates') + ' · ' + W.place;
 }
 function renderPhoneMoon() {   // Weather page moon card + the two moon rows on the METAR page (same math as the display)
   const now = new Date(), P = moonPhase(now), fmt = d => d.toLocaleDateString([], {month: 'short', day: 'numeric'});
