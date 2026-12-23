@@ -5271,7 +5271,7 @@ function renderFlow(f) {
   $('fl-lday').textContent = f.lee_out_day_cfs == null ? 'last hour average' : `24-hr average ${fmtN(f.lee_out_day_cfs)} cfs`;
   $('fl-in').textContent = f.inflow_cfs == null ? '--' : fmtN(f.inflow_cfs) + ' cfs';
   $('fl-net').textContent = f.net_cfs == null ? '--' : fmtS(f.net_cfs) + ' cfs';
-  $('fl-net').className = 'v' + (f.net_cfs > 0 ? ' fl-green' : f.net_cfs < 0 ? ' fl-orange' : '');
+  $('fl-net').className = 'v' + (f.net_cfs > 0 ? ' fl-green' : f.net_cfs < 0 ? ' fl-red' : '');
   const cd = f.change_days || 0;
   $('fl-chl').textContent = (cd >= 29 || !cd ? '30' : cd) + '-day change';
   $('fl-ch').textContent = f.change_ft == null ? (f.sml_ft == null ? '--' : 'building') : (f.change_ft > 0 ? '+' : f.change_ft < 0 ? '−' : '') +
@@ -6775,7 +6775,7 @@ function renderFlow() {
   $('fl-lday').textContent = f.lee_out_day_cfs == null ? 'last hour average' : `24-hr average ${fmtN(f.lee_out_day_cfs)} cfs`;
   $('fl-in').textContent = f.inflow_cfs == null ? '--' : fmtN(f.inflow_cfs) + ' cfs';
   $('fl-net').textContent = f.net_cfs == null ? '--' : fmtS(f.net_cfs) + ' cfs';
-  $('fl-net').className = f.net_cfs > 0 ? 'f-green' : f.net_cfs < 0 ? 'f-orange' : '';
+  $('fl-net').className = f.net_cfs > 0 ? 'f-green' : f.net_cfs < 0 ? 'f-red' : '';
   const cd = f.change_days || 0;
   $('fl-chl').textContent = (cd >= 29 || !cd ? '30' : cd) + '-day change';
   $('fl-ch').textContent = f.change_ft == null ? (f.sml_ft == null ? '--' : 'building') : (f.change_ft > 0 ? '+' : f.change_ft < 0 ? '−' : '') + Math.abs(f.change_ft).toFixed(2) + ' ft';
