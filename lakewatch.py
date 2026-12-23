@@ -3683,7 +3683,8 @@ PAGE = r"""<!doctype html>
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { height:100%; background:var(--bg); color:var(--text);
               font-family:"Helvetica Neue",Arial,sans-serif; overflow:hidden; cursor:none;
-              -webkit-user-select:none; user-select:none; touch-action:none; }
+              -webkit-user-select:none; user-select:none; touch-action:none;
+              -webkit-touch-callout:none; -webkit-text-size-adjust:100%; }
   button { font:inherit; border:none; cursor:none; -webkit-tap-highlight-color:transparent; }
   .screen { position:absolute; inset:0; display:none; flex-direction:column;
             align-items:center; justify-content:center; padding:3vh 3vw 7vh; }
@@ -3899,16 +3900,16 @@ PAGE = r"""<!doctype html>
   #t-wx.on { display:block; }
   #t-svg { position:absolute; inset:0; width:100%; height:100%; }
   #t-svg text { font-family:inherit; paint-order:stroke; stroke:#000; stroke-width:.45vh; stroke-linejoin:round; }
-  #t-svg .ring { fill:none; stroke:#7fd4ff; stroke-opacity:.45; stroke-width:2; }
+  #t-svg .ring { fill:none; stroke:#7fd4ff; stroke-opacity:.45; stroke-width:.167vh; }
   #t-svg .ringlbl { fill:#9fdcff; font-size:1.9vh; }
   #t-svg .tick { fill:#cfe9ff; font-size:2.2vh; font-weight:700; }
   #t-svg .ac { cursor:pointer; }
   #t-svg .lbl1 { fill:#fff; font-size:2.3vh; font-weight:700; }
   #t-svg .lbl2 { font-size:2vh; font-weight:600; }
   #t-svg .apt { fill:#8fe3ff; font-size:1.9vh; font-weight:700; }
-  #t-svg .home { fill:#ff3b30; stroke:#fff; stroke-width:3; }
+  #t-svg .home { fill:#ff3b30; stroke:#fff; stroke-width:.25vh; }
   #t-svg .homelbl { fill:#fff; font-size:2.4vh; font-weight:800; }
-  #t-svg .sel-ring { fill:none; stroke:#fff; stroke-width:3; animation:selpulse 1.4s infinite; }
+  #t-svg .sel-ring { fill:none; stroke:#fff; stroke-width:.25vh; animation:selpulse 1.4s infinite; }
   @keyframes selpulse { 0%,100% { stroke-opacity:1; } 50% { stroke-opacity:.25; } }
   #t-svg .emerg path { animation:emflash .8s steps(2) infinite; }
   #t-svg .rotor { animation:rotorspin .45s linear infinite; }
@@ -3999,6 +4000,8 @@ PAGE = r"""<!doctype html>
   #s-radar { padding:0; background:#e8ecef; overflow:hidden; }
   #radar-map { position:absolute; inset:0; overflow:hidden; }
   #radar-map .layer { position:absolute; inset:0; }
+  /* iPad: draw the radar map at the Pi's size and shrink it, so it covers the same area with the same labels */
+  .tablet #radar-map .layer { inset:auto; left:0; top:0; width:1920px; height:1200px; transform-origin:0 0; transform:scale(var(--fit,1)); }
   #radar-map .layer img { position:absolute; user-select:none; -webkit-user-drag:none; pointer-events:none; }
   #radar-map .frame { opacity:0; transition:opacity .25s; }
   #radar-map .frame.on { opacity:.85; }
@@ -4411,6 +4414,11 @@ PAGE = r"""<!doctype html>
 
 <script>
 const RESET_MIN = __RESET__, AUTO_CYCLE_SEC = __CYCLE__;
+const ON_TABLET = __TABLET__;        // true when this page is being shown on an iPad instead of the Pi's own screen
+if (ON_TABLET) {
+  const fit = () => document.documentElement.style.setProperty('--fit', innerHeight / 1200);
+  document.documentElement.classList.add('tablet'); fit(); addEventListener('resize', fit);
+}
 const FULL_POND = __FULLPOND__, LEE_FULL = __LEEFULL__;
 const ALL_SCREENS = ['weather', 'radar', 'info', 'charts', 'flow', 'lakemap', 'metar', 'traffic'];
 const HIDDEN_SCREENS = __HIDDEN__;   // turned off in lakewatch.py settings (code kept, just not shown)
@@ -5138,8 +5146,10 @@ $('bx-back').addEventListener('click', e => { e.stopPropagation(); bxClose(); })
 // ---------------------------------------------------------------- exit to desktop
 // Press and hold anywhere, on any screen, for 3 seconds to close the display and show the Pi desktop.
 // Nothing shows for the first half second, so normal taps never see it. Moving the finger
-// (a swipe) or a second finger cancels it.
+// (a swipe) or a second finger cancels it. The iPad has no Pi desktop to go to, so it's off there.
+document.addEventListener('contextmenu', e => e.preventDefault());   // no right-click menu from a long press
 (() => {
+  if (ON_TABLET) return;
   const HOLD_MS = 3000, SHOW_MS = 500, el = $('exithold'), ring = $('exitring');
   let t = null, tShow = null, pid = null, sx = 0, sy = 0;
   const cancel = () => {
@@ -5161,7 +5171,6 @@ $('bx-back').addEventListener('click', e => { e.stopPropagation(); bxClose(); })
   }, true);
   ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => { if (e.pointerId === pid) cancel(); }, true));
   window.addEventListener('blur', cancel);
-  document.addEventListener('contextmenu', e => e.preventDefault());   // no right-click menu from a long press
 })();
 
 // ---------------------------------------------------------------- METAR / TAF screen
@@ -5220,9 +5229,9 @@ function flowWire() {
   if (!body || !p || !l || !body.offsetWidth) { if (w) w.innerHTML = ''; return; }
   const b = body.getBoundingClientRect(), pr = p.getBoundingClientRect(), lr = l.getBoundingClientRect();
   const y = pr.top + pr.height / 2 - b.top, x1 = pr.right - b.left, x2 = lr.left + lr.width / 2 - b.left, y2 = lr.bottom - b.top;
-  const r = Math.min(14, (y - y2) / 2), a = innerHeight * 0.012;
-  w.innerHTML = `<path d="M${x1} ${y} H${x2 - r} Q${x2} ${y} ${x2} ${y - r} V${y2 + 6}" fill="none" stroke="#7d8db0" stroke-width="3"/>` +
-    `<path d="M${x2 - a} ${y2 + a + 6} L${x2} ${y2 + 6} L${x2 + a} ${y2 + a + 6}" fill="none" stroke="#7d8db0" stroke-width="3"/>`;
+  const r = Math.min(innerHeight * .0117, (y - y2) / 2), a = innerHeight * 0.012;
+  w.innerHTML = `<path d="M${x1} ${y} H${x2 - r} Q${x2} ${y} ${x2} ${y - r} V${y2 + innerHeight / 200}" fill="none" stroke="#7d8db0" stroke-width="${innerHeight / 400}"/>` +
+    `<path d="M${x2 - a} ${y2 + a + innerHeight / 200} L${x2} ${y2 + innerHeight / 200} L${x2 + a} ${y2 + a + innerHeight / 200}" fill="none" stroke="#7d8db0" stroke-width="${innerHeight / 400}"/>`;
 }
 addEventListener('resize', flowWire);
 function renderFlow(f) {
@@ -5609,8 +5618,8 @@ function tDraw() {
   AIRPORTS.forEach(([id, la, lo]) => {
     const [x, y] = g.xy(la, lo);
     if (x < -50 || y < -50 || x > g.W + 50 || y > g.H + 50) return;
-    svg += `<g transform="translate(${x},${y})"><circle r="${.9 * H}" fill="none" stroke="#8fe3ff" stroke-width="3"/>` +
-           `<line x1="${-1.5 * H}" x2="${1.5 * H}" stroke="#8fe3ff" stroke-width="3" transform="rotate(-35)"/>` +
+    svg += `<g transform="translate(${x},${y})"><circle r="${.9 * H}" fill="none" stroke="#8fe3ff" stroke-width="${H / 4}"/>` +
+           `<line x1="${-1.5 * H}" x2="${1.5 * H}" stroke="#8fe3ff" stroke-width="${H / 4}" transform="rotate(-35)"/>` +
            `<text class="apt" x="${1.6 * H}" y="${-.9 * H}">${id}</text></g>`;
   });
   svg += `<circle class="home" cx="${C[0]}" cy="${C[1]}" r="${1.1 * H}"/><text class="homelbl" x="${C[0] + 1.8 * H}" y="${C[1] + 2.6 * H}">${esc(TRAF.label)}</text>`;
@@ -5636,7 +5645,7 @@ function tDraw() {
     if (!a.trail || a.trail.length < 2) return;
     const pts = a.trail.concat([tNow(a)]).map(p => g.xy(p[0], p[1]).map(v => v.toFixed(1)).join(',')).join(' ');
     const on = a.hex === tSel;
-    svg += `<polyline points="${pts}" fill="none" stroke="${altColor(a.alt)}" stroke-width="${on ? 4 : 2.5}" stroke-opacity="${on ? .95 : .5}" stroke-linejoin="round"/>`;
+    svg += `<polyline points="${pts}" fill="none" stroke="${altColor(a.alt)}" stroke-width="${(on ? 4 : 2.5) * H / 12}" stroke-opacity="${on ? .95 : .5}" stroke-linejoin="round"/>`;
   });
   shown.slice().reverse().forEach(a => {
     const [lat, lon] = tNow(a), [x, y] = g.xy(lat, lon);
@@ -5953,10 +5962,31 @@ $('wx-full').addEventListener('click', e => {
   if (e.target.closest('.wx-x') || e.target === $('wx-full')) { $('wx-full').classList.remove('show'); wxRender(); }
 });
 
-setTimeout(() => location.reload(), 24 * 3600 * 1000);  // keep the browser fresh
+if (!ON_TABLET) setTimeout(() => location.reload(), 24 * 3600 * 1000);  // keep the browser fresh (TABLET_PAGE does its own)
 </script>
 </body></html>
 """
+
+
+def display_page(tablet=False):
+    """The display's page with the settings filled in; tablet=True is the copy shown on an iPad."""
+    return (PAGE.replace("__RESET__", str(RETURN_TO_DEFAULT_MIN))
+                .replace("__CYCLE__", str(AUTO_CYCLE_SEC))
+                .replace("__TABLET__", "true" if tablet else "false")
+                .replace("__HIDDEN__", json.dumps([] if SHOW_LAKE_LEVEL_SCREEN else ["info"]))
+                .replace("__FULLPOND__", str(FULL_POND_FT)).replace("__LEEFULL__", str(LEESVILLE_FULL_FT))
+                .replace("__WLAT__", str(WEATHER_LAT)).replace("__WLON__", str(WEATHER_LON))
+                .replace("__WPLACE__", WEATHER_PLACE.replace("'", ""))
+                .replace("__RZOOM__", str(RADAR_ZOOM))
+                .replace("__RLAT__", str(RADAR_LAT)).replace("__RLON__", str(RADAR_LON))
+                .replace("__DAMLAT__", str(DAM_LAT)).replace("__DAMLON__", str(DAM_LON))
+                .replace("__RLABEL__", RADAR_LABEL.replace("'", ""))
+                .replace("__TRANGE__", str(TRAFFIC_RANGE_NM))
+                .replace("__ALERTNM__", str(ALERT_RANGE_NM))
+                .replace("__ALERTHELI__", "true" if ALERT_HELICOPTERS else "false")
+                .replace("__ALERTMIL__", "true" if ALERT_MILITARY else "false")
+                .replace("__ALERTQUIET__", str(ALERT_QUIET_MIN))
+                .replace("__TLAT__", str(TRAFFIC_LAT)).replace("__TLON__", str(TRAFFIC_LON)))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -5972,22 +6002,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         m = re.fullmatch(r"/chart/(week|month|year)\.gif", path)
         if path == "/":
-            page = (PAGE.replace("__RESET__", str(RETURN_TO_DEFAULT_MIN))
-                        .replace("__CYCLE__", str(AUTO_CYCLE_SEC))
-                        .replace("__HIDDEN__", json.dumps([] if SHOW_LAKE_LEVEL_SCREEN else ["info"]))
-                        .replace("__FULLPOND__", str(FULL_POND_FT)).replace("__LEEFULL__", str(LEESVILLE_FULL_FT))
-                        .replace("__WLAT__", str(WEATHER_LAT)).replace("__WLON__", str(WEATHER_LON))
-                        .replace("__WPLACE__", WEATHER_PLACE.replace("'", ""))
-                        .replace("__RZOOM__", str(RADAR_ZOOM))
-                        .replace("__RLAT__", str(RADAR_LAT)).replace("__RLON__", str(RADAR_LON))
-                        .replace("__DAMLAT__", str(DAM_LAT)).replace("__DAMLON__", str(DAM_LON))
-                        .replace("__RLABEL__", RADAR_LABEL.replace("'", ""))
-                        .replace("__TRANGE__", str(TRAFFIC_RANGE_NM))
-                        .replace("__ALERTNM__", str(ALERT_RANGE_NM))
-                        .replace("__ALERTHELI__", "true" if ALERT_HELICOPTERS else "false")
-                        .replace("__ALERTMIL__", "true" if ALERT_MILITARY else "false")
-                        .replace("__ALERTQUIET__", str(ALERT_QUIET_MIN))
-                        .replace("__TLAT__", str(TRAFFIC_LAT)).replace("__TLON__", str(TRAFFIC_LON)))
+            page = display_page()
             self._send(200, "text/html; charset=utf-8", page.encode())
         elif path == "/api/status":
             with _lock:
@@ -6055,6 +6070,12 @@ class Handler(BaseHTTPRequestHandler):
 PHONE_PAGE = r"""<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
+<script>
+// An iPad gets the display itself, not this phone layout. (iPads call themselves "Macintosh"; only they have a touch
+// screen.) The phone layout stays reachable there at /?phone, and alert notifications still open it.
+if (/iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !/[?&](phone|hex|wx)\b/.test(location.search))
+  location.replace('/display');
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -7378,6 +7399,78 @@ MANIFEST = json.dumps({"name": "Lakewatch", "short_name": "Lakewatch", "start_ur
                        "background_color": "#0b1724", "theme_color": "#0b1724",
                        "icons": [{"src": "/icon-180.png", "sizes": "180x180", "type": "image/png"},
                                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}).encode()
+
+# The iPad version: the display's own page in a frame with the Pi screen's shape (16:10), as big as the iPad allows.
+# The page sizes itself by its window, so everything sits where it does on the Pi; black fills the strips left over.
+# (Don't shrink a 1920x1200 frame with a CSS transform instead: Safari's engine leaves part of it unpainted.)
+TABLET_PAGE = r"""<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lakewatch">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/display.json">
+<title>Lakewatch</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; overscroll-behavior:none; touch-action:none; }
+  #screen { position:fixed; left:0; top:0; border:0; }
+  #sat { position:fixed; visibility:hidden; height:env(safe-area-inset-top); }
+</style></head><body>
+<iframe id="screen" src="/display/screen" title="Lakewatch display"></iframe><div id="sat"></div>
+<script>
+const VERSION = '__VERSION__', screenEl = document.getElementById('screen');
+function fit() {
+  const w = innerWidth, h = innerHeight, k = Math.min(w / 16, h / 10), sw = Math.round(k * 16), sh = Math.round(k * 10);
+  // centered, but clear of the iPad's clock and battery line when there's room
+  const top = Math.max((h - sh) / 2, Math.min(h - sh, document.getElementById('sat').offsetHeight));
+  Object.assign(screenEl.style, {width: sw + 'px', height: sh + 'px', left: Math.round((w - sw) / 2) + 'px', top: Math.round(top) + 'px'});
+}
+fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300));
+
+// Keep the iPad awake while this is on screen (needs https; the iPad drops the lock when the app is hidden).
+let lock = null, asking = false;
+async function stayAwake() {
+  if (!navigator.wakeLock || document.hidden || asking || (lock && !lock.released)) return;
+  asking = true;
+  try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  asking = false;
+}
+stayAwake();
+screenEl.addEventListener('load', () => {          // some versions only allow it after a touch
+  try { screenEl.contentDocument.addEventListener('pointerup', stayAwake, true); } catch (e) {}
+});
+
+// Pick up a new version after the Pi updates, and start fresh once a day. Only ever reload when the Pi has just
+// answered, so a restart or a Wi-Fi drop leaves the last screen up instead of an error page.
+const born = Date.now(); let hiddenAt = 0;
+async function check(fresh) {
+  try {
+    const r = await fetch('/api/display-version', {cache: 'no-store'});
+    if (r.status === 401) { location.replace('/login?next=display'); return; }
+    if (!r.ok) return;
+    if ((await r.json()).version !== VERSION || fresh || Date.now() - born > 24 * 3600 * 1000) location.reload();
+  } catch (e) {}
+}
+setInterval(() => { check(false); stayAwake(); }, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  stayAwake(); check(hiddenAt && Date.now() - hiddenAt > 5 * 60000);   // back after a while: reload for current numbers
+});
+</script></body></html>
+"""
+TABLET_MANIFEST = json.dumps({"name": "Lakewatch", "short_name": "Lakewatch", "id": "/display", "start_url": "/display", "scope": "/",
+                              "display": "standalone", "background_color": "#000000", "theme_color": "#000000",
+                              "icons": json.loads(MANIFEST)["icons"]}).encode()
+
+
+def tablet_version():
+    return hashlib.sha1((TABLET_PAGE + display_page(tablet=True)).encode()).hexdigest()[:10]
+
+
 LOGIN_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Lakewatch">
 <link rel="apple-touch-icon" href="/icon-180.png"><title>Lakewatch</title>
@@ -7904,6 +7997,15 @@ _pin_fails = []      # times of recent wrong PINs (shared by everyone, so guessi
 class PhoneHandler(Handler):
     OPEN = {"/manifest.json", "/icon-180.png", "/icon-512.png", "/login", "/sw.js"}
 
+    def _login(self, code=200, msg=""):
+        page = LOGIN_PAGE.replace("__MSG__", msg)
+        if self._to_display():
+            page = page.replace('action="/login"', 'action="/login?next=display"')
+        self._send(code, "text/html; charset=utf-8", page.encode())
+
+    def _to_display(self):
+        return self.path.partition("?")[2] == "next=display"
+
     def _authed(self):
         if not PHONE_PIN:
             return True
@@ -7917,19 +8019,21 @@ class PhoneHandler(Handler):
         path = self.path.split("?")[0]
         if path == "/manifest.json":
             return self._send(200, "application/manifest+json", MANIFEST, cache="max-age=86400")
+        if path == "/display.json":
+            return self._send(200, "application/manifest+json", TABLET_MANIFEST, cache="max-age=86400")
         if path in ("/icon-180.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
             return self._send(200, "image/png", ICON_180, cache="max-age=86400")
         if path == "/icon-512.png":
             return self._send(200, "image/png", ICON_512, cache="max-age=86400")
         if path == "/login":
-            return self._send(200, "text/html; charset=utf-8", LOGIN_PAGE.replace("__MSG__", "").encode())
+            return self._login()
         if path == "/sw.js":
             return self._send(200, "text/javascript", SW_JS)
         if not self._authed():
             if path.startswith("/api/"):
                 return self._send(401, "application/json", b'{"error":"login"}')
             self.send_response(303)
-            self.send_header("Location", "/login")
+            self.send_header("Location", "/login?next=display" if path.startswith("/display") else "/login")
             self.end_headers()
             return
         if path == "/":
@@ -7943,6 +8047,12 @@ class PhoneHandler(Handler):
                     .replace("__DAMLAT__", str(DAM_LAT)).replace("__DAMLON__", str(DAM_LON))
                     .replace("__SKYICONS__", SKY_JS).replace("__APPVER__", PHONE_VERSION))
             return self._send(200, "text/html; charset=utf-8", page.encode())
+        if path == "/display":           # iPad: the display itself
+            return self._send(200, "text/html; charset=utf-8", TABLET_PAGE.replace("__VERSION__", tablet_version()).encode())
+        if path == "/display/screen":
+            return self._send(200, "text/html; charset=utf-8", display_page(tablet=True).encode())
+        if path == "/api/display-version":
+            return self._send(200, "application/json", json.dumps({"version": tablet_version()}).encode())
         if path == "/api/push-key":
             return self._send(200, "application/json", json.dumps({"key": push_public_key()}).encode())
         if path.startswith(("/api/status", "/api/level-history", "/api/traffic", "/api/wx-alerts", "/api/aircraft", "/chart/", "/stock/", "/lakemap/")):
@@ -7987,17 +8097,16 @@ class PhoneHandler(Handler):
         _pin_fails[:] = [t for t in _pin_fails if now - t < 900]
         if len(_pin_fails) >= 10:
             print("phone app: too many wrong PINs, locked for 15 minutes", flush=True)
-            return self._send(429, "text/html; charset=utf-8",
-                              LOGIN_PAGE.replace("__MSG__", "Too many tries. Wait 15 minutes.").encode())
+            return self._login(429, "Too many tries. Wait 15 minutes.")
         if PHONE_PIN and hmac.compare_digest(pin, PHONE_PIN):
             self.send_response(303)
             self.send_header("Set-Cookie", f"lw={phone_token()}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax")
-            self.send_header("Location", "/")
+            self.send_header("Location", "/display" if self._to_display() else "/")
             self.end_headers()
         else:
             _pin_fails.append(now)
             time.sleep(1.5)            # slow down guessing
-            self._send(200, "text/html; charset=utf-8", LOGIN_PAGE.replace("__MSG__", "Wrong PIN").encode())
+            self._login(msg="Wrong PIN")
 
 
 def main():

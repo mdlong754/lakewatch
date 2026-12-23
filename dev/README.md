@@ -18,6 +18,7 @@ Run from the repo folder:
 | `python3 dev/phone_shot.py traffic` | the phone app (login, then the named tab: lake, flow, map, weather, radar, avn, traffic, sheet; `lake:1Y` picks a chart range, `boat:hotdog` taps a boat, `pop:baro` / `pop:rain` opens the Weather pop-ups). `VIEW=1` also saves the screen as the phone shows it, `BOATS=water` puts the boats on the lake, `SEED=1` gives only a day of saved readings |
 | `WXALERTS=tornado,winter ...` | with either script: made-up weather warnings (`tornado`, `winter`, `lightning`) from `wx_alerts_fake.py`. Phone: `python3 dev/phone_shot.py wx:open` (full text) or `wx:slim` (closed, slim bar) |
 | `WATER=algae,aep ...` | with either script: made-up lake water alerts (teal): an algae advisory with its lake map spot, an unusual AEP notice (`wx_alerts_fake.water`) |
+| `python3 dev/tablet_shot.py traffic` | the iPad page (login, then the named display screens, or all of them). `SIZE=1133x744` for an iPad mini (default 1180x820) |
 | `python3 dev/metar_shot.py`, `dev/radar_shot.py`, `dev/chart_shot.py` | single screens |
 
 The fake data lives in `traffic_data.py`, `fake_weather.py`, `metar_fake.py`, `flow_fake.py` and `lakemap_fake.py`. `aep_sample.html` is a cut-down copy of AEP's hydro page for testing `parse_aep()`.

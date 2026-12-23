@@ -64,6 +64,13 @@ Navigation: swipe, or tap the hidden edge zones (faint arrows show for a few sec
 - Saved to the iPhone Home Screen as a web app. Push alerts use Web Push (VAPID key in `data/vapid_private.pem`).
 - iPhone quirks already handled: extra top padding in standalone mode to clear the iOS blur band, `position:absolute` on map images, and the app's self-reload by version.
 
+## iPad (added Dec 23, 2026)
+
+- Michael wanted an iPad to look exactly like the display. `/display` on the phone server (`TABLET_PAGE`) shows the display's own `PAGE` (`/display/screen`, from `display_page(tablet=True)`) in a 16:10 frame, so a change to a display screen reaches the iPad with no extra work. The phone page sends iPads there by itself; `/?phone` keeps the phone layout.
+- Size things on the display in vh/vw (or multiples of `innerHeight`), never plain px, or they come out too big on the iPad. Fixed-size stages (lake map, radar map) are scaled inside the page.
+- `ON_TABLET` turns off the hold-to-exit ring. `/api/exit-kiosk` isn't served to phones or iPads anyway.
+- Test render: `python3 dev/tablet_shot.py` (all screens) or `SIZE=1133x744 python3 dev/tablet_shot.py weather`.
+
 ## Data sources
 
 | What | Where from |
