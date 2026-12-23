@@ -185,6 +185,14 @@ The newest version of lakewatch.py lives at https://github.com/mdlong754/lakewat
 
 The script downloads the file, checks it for errors before using it, saves the old version, and reboots the Pi. To go back to the previous version, run `~/lakewatch/update.sh undo`.
 
+## Checking that everything works
+
+On the Pi (or its remote shell at connect.raspberrypi.com), run:
+
+`curl -fsSL https://raw.githubusercontent.com/mdlong754/lakewatch/main/check.py | python3 -`
+
+It takes about a minute and changes nothing. Each line says `[ OK ]` or `[LOOK]`: the Pi itself, the data on every screen, air traffic and FlightAware (one lookup), the Tempest, and the phone app, iPad page and alerts. Add ` --alert` to the end to also send a test alert to every phone that has alerts on.
+
 ## Options
 
 All settings are at the top of `lakewatch.py`. Edit the file, then run `sudo systemctl restart lakewatch` (or just reboot).
