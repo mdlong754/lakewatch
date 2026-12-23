@@ -4514,10 +4514,12 @@ function drawLevel() {
   // range tiles + chart
   const el = $('lc-chart'), span = LC_MS[LC.range], t1 = last ? last[0] : Date.now(), t0 = t1 - span;
   const sel = pts.filter(p => p[0] >= t0);
+  let prev = null;   // last reading before the range starts (the Pi may have been off across the start, e.g. while it was moved)
+  for (const p of pts) { if (p[0] >= t0) break; prev = p; }
   [...$('lc-seg').children].forEach(b => b.classList.toggle('on', b.dataset.r === LC.range));
   // draw our own chart once the saved readings reach back to the start of the range; gaps in between
   // (Pi switched off, site down) are bridged with a dashed line instead of falling back to the website's picture
-  const slack = Math.max(0.1 * span, 3 * 3.6e6), full_ = sel.length >= 2 && sel[0][0] - t0 <= slack;
+  const slack = Math.max(0.1 * span, 3 * 3.6e6), full_ = sel.length >= 2 && (sel[0][0] - t0 <= slack || !!prev);
   const gifChart = () => {   // not enough of our own readings yet: show smithmountainlakelevel.com's chart for this range
     const gif = {'1D': 'week', '7D': 'week', '30D': 'month', '1Y': 'year'}[LC.range];
     const left = Math.max(1, Math.ceil(((sel.length ? sel[0][0] - t0 : span) - slack) / 864e5));
@@ -4541,7 +4543,7 @@ function drawLevel() {
   $('lc-avg').textContent = full_ ? lcF(avg) : '--';
   $('lc-avgs').textContent = full_ ? `${sel.length.toLocaleString()} readings` : 'Needs more readings';
   lcSet('lc-chg', lcSign(chg) + '<small>ft</small>', lcCls(chg));
-  $('lc-chgs').textContent = (sel[0][0] - t0 > slack ? 'since first reading, ' : 'since ') + when(sel[0][0]);
+  $('lc-chgs').textContent = (sel[0][0] - t0 > slack && LC.range !== '1D' ? 'since first reading, ' : 'since ') + when(sel[0][0]);
   if (!full_) { gifChart(); return; }
   // chart (drawn in screen pixels; k scales text with the display height)
   const W = el.clientWidth, H = el.clientHeight, k = window.innerHeight / 1200;
@@ -4563,8 +4565,11 @@ function drawLevel() {
   }
   // gaps of more than 6 hours (Pi off, site down) are drawn as a dashed line, so it's clear there were no readings there
   const every = Math.max(1, Math.floor(sel.length / W)), draw = sel.filter((p, i) => i % every === 0 || i === sel.length - 1);  // about one point per pixel
+  // readings start late in the range but there's an older one: start the line at the left edge, level estimated between the two
+  const lead = prev && sel[0][0] > t0 ? [t0, prev[1] + (sel[0][1] - prev[1]) * (t0 - prev[0]) / (sel[0][0] - prev[0])] : null;
+  if (lead) draw.unshift(lead);
   const segs = [[]];
-  draw.forEach((p, i) => { if (i && p[0] - draw[i - 1][0] > 6 * 3.6e6 * every) segs.push([]); segs[segs.length - 1].push(p); });
+  draw.forEach((p, i) => { if (i && (p[0] - draw[i - 1][0] > 6 * 3.6e6 * every || (i === 1 && lead && sel[0][0] - prev[0] > 6 * 3.6e6))) segs.push([]); segs[segs.length - 1].push(p); });
   const xy = p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
   let body = `<polygon points="${x(draw[0][0]).toFixed(1)},${y(ymin)} ${draw.map(xy).join(' ')} ${x(last[0]).toFixed(1)},${y(ymin)}" fill="url(#lcfill)"/>`;
   segs.forEach((sg, i) => {
@@ -6665,9 +6670,11 @@ function drawChart() {
   $('pc-barlo').textContent = `${lcF(rl)} record low`; $('pc-barhi').textContent = `${lcF(full)} full`;
   // range tiles + chart
   const el = $('pc-chart'), span = LC_MS[LC.range], t1 = last ? last[0] : Date.now(), t0 = t1 - span, sel = pts.filter(p => p[0] >= t0);
+  let prev = null;   // last reading before the range starts (the Pi may have been off across the start, e.g. while it was moved)
+  for (const p of pts) { if (p[0] >= t0) break; prev = p; }
   [...$('chartseg').children].forEach(b => b.classList.toggle('on', b.dataset.r === LC.range));
   // the Pi's own chart once its readings reach back to the start of the range (gaps are bridged with a dashed line)
-  const slack = Math.max(0.1 * span, 3 * 3.6e6), enough = sel.length >= 2 && sel[0][0] - t0 <= slack;
+  const slack = Math.max(0.1 * span, 3 * 3.6e6), enough = sel.length >= 2 && (sel[0][0] - t0 <= slack || !!prev);
   const gif = () => {   // not enough of the Pi's own readings yet: show smithmountainlakelevel.com's chart
     const g = {'1D': 'week', '7D': 'week', '30D': 'month', '1Y': 'year'}[LC.range], left = Math.max(1, Math.ceil(((sel.length ? sel[0][0] - t0 : span) - slack) / 864e5));
     el.style.height = 'auto';
@@ -6684,7 +6691,7 @@ function drawChart() {
   const when = t => LC.range === '1D' ? tm(new Date(t)) + (lcSameDay(t, t1) ? '' : ' yesterday') : lcDayY(t);
   tile('pc-lo', lcF(lo[1]), when(lo[0])); tile('pc-hi', lcF(hi[1]), when(hi[0]));
   tile('pc-avg', enough ? lcF(avg) : '--', enough ? `${sel.length.toLocaleString()} readings` : 'Needs more readings');
-  tile('pc-chg', lcSign(chg) + '<small>ft</small>', (sel[0][0] - t0 > slack ? 'since first reading, ' : 'since ') + when(sel[0][0]), lcCls(chg));
+  tile('pc-chg', lcSign(chg) + '<small>ft</small>', (sel[0][0] - t0 > slack && LC.range !== '1D' ? 'since first reading, ' : 'since ') + when(sel[0][0]), lcCls(chg));
   if (!enough) return gif();
   el.style.height = '';
   const W = el.clientWidth || 330, H = el.clientHeight || 230, padL = 40, padR = 6, padT = 8, padB = 22;
@@ -6702,8 +6709,11 @@ function drawChart() {
     g += `<text x="${x(t)}" y="${H - 5}" fill="#9fb3c8" font-size="11" text-anchor="${i === n ? 'end' : 'middle'}">${lab}</text>`;
   }
   const every = Math.max(1, Math.floor(sel.length / W)), draw = sel.filter((p, i) => i % every === 0 || i === sel.length - 1);
+  // readings start late in the range but there's an older one: start the line at the left edge, level estimated between the two
+  const lead = prev && sel[0][0] > t0 ? [t0, prev[1] + (sel[0][1] - prev[1]) * (t0 - prev[0]) / (sel[0][0] - prev[0])] : null;
+  if (lead) draw.unshift(lead);
   const segs = [[]];   // gaps of more than 6 hours (Pi off, site down) are drawn dashed
-  draw.forEach((p, i) => { if (i && p[0] - draw[i - 1][0] > 6 * 3.6e6 * every) segs.push([]); segs[segs.length - 1].push(p); });
+  draw.forEach((p, i) => { if (i && (p[0] - draw[i - 1][0] > 6 * 3.6e6 * every || (i === 1 && lead && sel[0][0] - prev[0] > 6 * 3.6e6))) segs.push([]); segs[segs.length - 1].push(p); });
   const xy = p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
   let body = `<polygon points="${x(draw[0][0]).toFixed(1)},${y(ymin)} ${draw.map(xy).join(' ')} ${x(last[0]).toFixed(1)},${y(ymin)}" fill="url(#pcfill)"/>`;
   segs.forEach((sg, i) => {
