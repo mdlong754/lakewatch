@@ -17,6 +17,7 @@ L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0
 L.wx_alert_loop = lambda: None; import wx_alerts_fake; L._wxalerts = wx_alerts_fake.build(os.environ["WXALERTS"]) if os.environ.get("WXALERTS") else {"alerts": []}
 if os.environ.get("WATER"): L._wxalerts["alerts"] += wx_alerts_fake.water(os.environ["WATER"])
 L.flow_loop = lambda: None; L._flow = {} if os.environ.get("NOFLOW") else flow_fake.build()
+import gas_fake; gas_fake.install(L)
 threading.Thread(target=L.main, daemon=True).start(); time.sleep(1)
 H0 = (37.19986, -79.77435)
 def at(dist, brg):
@@ -77,7 +78,7 @@ with sync_playwright() as p:
     pg.route("**/basemap.nationalmap.gov/**", lambda r: r.fulfill(body=tile(0,*[int(v) for v in r.request.url.split("/")[-2:]]), content_type="image/jpeg"))
     pg.route("**planespotters.net/**", lambda r: r.fulfill(body=PHOTO, content_type="image/jpeg"))
     pg.add_init_script(f"window.getTraffic = async () => ({json.dumps(data)}); window.getDetails = async () => ({json.dumps(det)});")
-    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1200); import os; pg.evaluate(f"(s => show(SCREENS.indexOf(isNaN(s) ? s : ALL_SCREENS[s])))('{os.environ.get('SCREEN','7')}')"); pg.wait_for_timeout(int(os.environ.get('WAIT','800')))
+    pg.goto(f"http://localhost:{L.PORT}/"); pg.wait_for_timeout(1200); import os; pg.evaluate(f"(s => show(SCREENS.indexOf(isNaN(s) ? s : ALL_SCREENS[s])))('{os.environ.get('SCREEN','traffic')}')"); pg.wait_for_timeout(int(os.environ.get('WAIT','800')))
     if os.environ.get('CLICKPOP'): pg.click('#ap-name'); pg.wait_for_timeout(1500)
     if rng != "10": pg.click(f"#t-range button[data-r='{rng}']"); pg.wait_for_timeout(500)
     if flt: pg.click(f"#t-seg button[data-f='{flt}']"); pg.wait_for_timeout(400)
