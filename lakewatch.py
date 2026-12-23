@@ -6073,8 +6073,9 @@ PHONE_PAGE = r"""<!doctype html>
 <script>
 // An iPad gets the display itself, not this phone layout. (iPads call themselves "Macintosh"; only they have a touch
 // screen.) The phone layout stays reachable there at /?phone, and alert notifications still open it.
-if (/iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !/[?&](phone|hex|wx)\b/.test(location.search))
-  location.replace('/display');
+// Older iPads say "iPad" and may not report touch points, so either sign of touch counts.
+if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && (navigator.maxTouchPoints > 1 || 'ontouchend' in document)))
+    && !/[?&](phone|hex|wx)\b/.test(location.search)) location.replace('/display');
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -6097,6 +6098,8 @@ if (/iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 &
   @media (display-mode: standalone) { header { padding-top:calc(var(--sat) + 58px); } }
   header h1 { margin:0; font-size:28px; font-weight:800; letter-spacing:-.01em; }
   header #upd { font-size:12px; color:var(--dim); }
+  #todisplay { display:none; margin:0 auto 0 16px; font-size:15px; font-weight:700; color:var(--accent); text-decoration:none; }
+  @media (min-width:700px) and (min-height:500px) { #todisplay { display:block; } }   /* tablets and computers, not phones */
   main { padding:4px 14px calc(var(--sab) + 92px); }
   .pane { display:none; } .pane.on { display:block; }
   .card { background:var(--card); border-radius:18px; padding:16px; margin-bottom:12px; }
@@ -6349,7 +6352,7 @@ if (/iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 &
   .offline { background:#5a1f1f; color:#ffd0d0; border-radius:12px; padding:10px 14px; font-size:14px; margin-bottom:12px; display:none; }
 </style>
 </head><body>
-<header><h1 id="title">Lake</h1><div id="upd"></div></header>
+<header><h1 id="title">Lake</h1><a id="todisplay" href="/display">Show the full display</a><div id="upd"></div></header>
 <div id="wxalert"></div><div id="wqalert"></div>
 <div id="alert"></div>
 <main>
