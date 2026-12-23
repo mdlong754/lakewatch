@@ -26,7 +26,6 @@ L._status = {"level_ft":_pts[-1][1],"direction":"rising","rate_ft_per_hr":0.03,"
 L.updater_loop = lambda: None; L.STATUS_FILE = L.DATA_DIR/"none.json"; L.station_load = lambda: None
 L.TEMPEST_UDP_PORT = 0; L.STATION_PORT = 0; L.PHONE_PIN = "4321"; L.stock_prefetch_loop = lambda: None
 L.get_traffic = lambda: data
-import gas_fake; gas_fake.install(L)
 import wx_alerts_fake; L.wx_alert_loop = lambda: None
 L._wxalerts = wx_alerts_fake.build(os.environ["WXALERTS"]) if os.environ.get("WXALERTS") else {"alerts": []}
 if os.environ.get("WATER"): L._wxalerts["alerts"] += wx_alerts_fake.water(os.environ["WATER"])
