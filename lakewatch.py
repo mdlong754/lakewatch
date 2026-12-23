@@ -3781,6 +3781,9 @@ PAGE = r"""<!doctype html>
   .lc-ctx .row { display:flex; justify-content:space-between; align-items:baseline; gap:1vw; padding:1.1vh 0;
                  border-bottom:.1vh solid #1f4466; font-size:2.1vh; width:auto; }
   .lc-ctx .row:last-child { border-bottom:0; }
+  /* level in context: the bar keeps its height, the rows share whatever is left (fonts differ between the Pi and an iPad) */
+  .lc-lvl > * { flex:0 0 auto; }
+  .lc-lvl .row { flex:1 1 auto; align-items:center; padding:.3vh 0; }
   .lc-ctx .row b { font-size:2.25vh; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .lc-bar { position:relative; height:1.8vh; border-radius:.9vh; margin:1.2vh 0 .7vh;
             background:linear-gradient(90deg,#4a2a14,#2a3a4a 40%,#1d3a5a); }
@@ -4237,7 +4240,7 @@ PAGE = r"""<!doctype html>
       <div class="row"><span>Past 7 days<em id="lc-d7s"></em></span><b id="lc-d7">--</b></div>
       <div class="row"><span>Past 30 days<em id="lc-d30s"></em></span><b id="lc-d30">--</b></div>
     </div>
-    <div class="lc-panel lc-ctx" style="flex:1">
+    <div class="lc-panel lc-ctx lc-lvl" style="flex:1">
       <div class="lc-ph"><span class="t">Level in context</span><span style="color:var(--muted);font-size:1.7vh">ft</span></div>
       <div class="lc-bar" id="lc-bar"></div>
       <div class="lc-barl"><span id="lc-barlo"></span><span>795.00 full</span></div>
