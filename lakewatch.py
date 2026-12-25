@@ -4068,10 +4068,11 @@ PAGE = r"""<!doctype html>
   .tafrow .td { font-size:2.15vh; color:var(--muted); margin-top:.3vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tnone { color:var(--muted); font-size:2.6vh; padding:2vh 0; }
   /* ---- exit to desktop: press and hold anywhere for 3 seconds; a ring fills under the finger ---- */
-  /* Barometer / Rain tap pop-ups */
+  /* Barometer / Rain / Humidity / Dew point tap pop-ups */
   .bx-tap { position:relative; }
   .bx-i { position:absolute; top:1.2vh; right:.9vw; width:3.6vh; height:3.6vh; border-radius:50%; border:.25vh solid #5f86b0; color:#9cc4ec;
           font:italic 700 2.4vh Georgia,serif; display:flex; align-items:center; justify-content:center; }
+  .wx-four .bx-i { position:static; display:inline-flex; width:2.7vh; height:2.7vh; font-size:1.8vh; margin-left:.35vw; vertical-align:.15vh; line-height:1; }
   #bx-back { position:fixed; inset:0; background:rgba(0,0,0,.62); z-index:70; display:none; align-items:center; justify-content:center; }
   #bx-back.show { display:flex; }
   #bx-pop { width:80vw; max-height:92vh; overflow:hidden; background:#0d1b2c; border:.3vh solid #3d6a96; border-radius:2vh; padding:3vh 2.6vw 2vh;
@@ -4310,8 +4311,8 @@ PAGE = r"""<!doctype html>
       <div id="t-hr"></div></div>
     <div class="wx-four">
       <div><div class="l">Lake</div><div class="v" id="t-lake">--</div><div id="t-lakec"></div></div>
-      <div><div class="l">Humidity</div><div class="v" id="t-hum">--</div></div>
-      <div><div class="l">Dew Point</div><div class="v" id="t-dew">--</div></div>
+      <div class="bx-tap" data-pop="hum"><div class="l">Humidity<span class="bx-i">i</span></div><div class="v" id="t-hum">--</div></div>
+      <div class="bx-tap" data-pop="dew"><div class="l">Dew Point<span class="bx-i">i</span></div><div class="v" id="t-dew">--</div></div>
       <div><div class="l">UV</div><div class="v"><span id="s-uv">--</span><span class="uvbadge" id="s-uvl"></span></div></div></div>
     <div class="wx-moon" id="w-moon"></div>
   </div>
@@ -4711,24 +4712,26 @@ function drawSun(S, isDay) {   // the sun's path over the day; the dot is where 
     <line x1="${W / 2}" y1="${hz}" x2="${W / 2}" y2="${hz - A}" stroke="#8fa8c8" stroke-width="1.2" stroke-dasharray="4 5" opacity=".45"/>
     <circle cx="${x0 * W}" cy="${hz}" r="5" fill="#ffb43a"/><circle cx="${x1 * W}" cy="${hz}" r="5" fill="#ff7a5a"/>${sun}`;
 }
-// ---- tap pop-ups for the Barometer and Rain tiles (shared with the phone through SKY_JS)
+// ---- tap pop-ups for Barometer, Rain, Humidity and Dew point (shared with the phone through SKY_JS)
 // B is W.baro (sea-level inHg; trend = inHg per hour over the last 3 hours); days is the 5-day forecast.
 const BARO_ZONES = [[28.6, 29.5, '#b25bd6', 'Stormy'], [29.5, 29.8, '#4ea4ff', 'Rain'], [29.8, 30.2, '#8fa8c8', 'Change'],
                     [30.2, 30.5, '#ffd23a', 'Fair'], [30.5, 31.0, '#ff9a1f', 'Very dry']];
-function baroDial(p, d3) {   // an old-style dial barometer: 28.6 to 31.0 inHg over 270 degrees
-  const lo = 28.6, hi = 31.0, cx = 200, cy = 200;
+// An old-style round dial, 270 degrees from lo to hi. o: v, lo, hi, zones, step (small ticks), big (is tick k long?),
+// text and unit (the middle), prev (a second pointer at an earlier value, or null).
+function bxDial(o) {
+  const {lo, hi} = o, cx = 200, cy = 200;
   const A = v => (-225 + 270 * (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * Math.PI / 180;
-  const P = (v, r) => [cx + r * Math.cos(A(v)), cy + r * Math.sin(A(v))];
+  const P = (v, r) => [cx + r * Math.cos(A(v)), cy + r * Math.sin(A(v))], gap = (hi - lo) / 240;
   const arc = (a, b, r) => { const [x1, y1] = P(a, r), [x2, y2] = P(b, r);
     return `M${x1} ${y1}A${r} ${r} 0 ${(b - a) / (hi - lo) * 270 > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
   let s = '<circle cx="200" cy="200" r="190" fill="#14283e" stroke="#3d6a96" stroke-width="4"/>';
-  BARO_ZONES.forEach(([a, b, c, n]) => {
-    const on = (p >= a || a === lo) && (p < b || b === hi), [tx, ty] = P((a + b) / 2, 112);
-    s += `<path d="${arc(a + .01, b - .01, 160)}" stroke="${c}" stroke-width="${on ? 22 : 14}" fill="none" opacity="${on ? 1 : .45}"/>` +
+  o.zones.forEach(([a, b, c, n]) => {
+    const on = (o.v >= a || a === lo) && (o.v < b || b === hi), [tx, ty] = P((a + b) / 2, 112);
+    s += `<path d="${arc(a + gap, b - gap, 160)}" stroke="${c}" stroke-width="${on ? 22 : 14}" fill="none" opacity="${on ? 1 : .45}"/>` +
          `<text x="${tx}" y="${ty + 8}" text-anchor="middle" font-size="${on ? 25 : 21}" font-weight="${on ? 700 : 400}" fill="${on ? '#fff' : '#8fa8c8'}">${n}</text>`;
   });
-  for (let k = 0; k <= 24; k++) {
-    const v = lo + k / 10, big = k % 5 === 4, [x1, y1] = P(v, 175), [x2, y2] = P(v, big ? 188 : 182);
+  for (let k = 0; k <= Math.round((hi - lo) / o.step); k++) {
+    const v = lo + k * o.step, big = o.big(k), [x1, y1] = P(v, 175), [x2, y2] = P(v, big ? 188 : 182);
     s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#6f8aa8" stroke-width="${big ? 3 : 2}"/>`;
   }
   const tri = (v, rt, rb, w, c) => {   // a pointer on the ring, tip at radius rt
@@ -4736,12 +4739,14 @@ function baroDial(p, d3) {   // an old-style dial barometer: 28.6 to 31.0 inHg o
     const px = -Math.sin(a) * w, py = Math.cos(a) * w;
     return `<path d="M${tx} ${ty}L${bx + px} ${by + py}L${bx - px} ${by - py}z" fill="${c}"/>`;
   };
-  if (Math.abs(d3) >= 0.005) s += tri(p - d3, 158, 188, 12, '#ffb43a');
-  s += tri(p, 146, 196, 15, '#fff');
-  s += `<text x="200" y="214" text-anchor="middle" font-size="50" fill="#fff">${fx(p, 2)}</text>` +
-       '<text x="200" y="244" text-anchor="middle" font-size="22" fill="#8fa8c8">inHg</text>';
+  if (o.prev != null) s += tri(o.prev, 158, 188, 12, '#ffb43a');
+  s += tri(o.v, 146, 196, 15, '#fff');
+  s += `<text x="200" y="214" text-anchor="middle" font-size="50" fill="#fff">${o.text}</text>` +
+       `<text x="200" y="244" text-anchor="middle" font-size="22" fill="#8fa8c8">${o.unit}</text>`;
   return `<svg class="bx-dial" viewBox="-6 -6 412 412">${s}</svg>`;
 }
+const baroDial = (p, d3) => bxDial({v: p, lo: 28.6, hi: 31.0, zones: BARO_ZONES, step: .1, big: k => k % 5 === 4,
+  text: fx(p, 2), unit: 'inHg', prev: Math.abs(d3) >= 0.005 ? p - d3 : null});
 function baroPop(B, days) {
   if (!B || B.now == null) return '<div class="bx-sec">No barometer reading yet.</div>';
   const p = B.now, d3 = (B.trend || 0) * 3, ad = Math.abs(d3);
@@ -4823,6 +4828,67 @@ function rainPop(R, narrow) {   // narrow: the phone, where the chart needs bigg
     (hasAvg ? ` &middot; average <b>${fx(cur.avg, 1)}"</b>` : '') + '</div></div>' +
     (hasAvg ? '<div class="bx-note bx-l"><b>&middot; &middot; &#9675; &middot; &middot;</b> average for that month</div>' : '');
 }
+// Humidity and dew point. T is W.temp. The dew point words follow the National Weather Service's comfort
+// guide (55 or less dry and comfortable, 55 to 65 sticky, 65 and up muggy).
+const HUM_ZONES = [[0, 30, '#ff9a1f', 'Dry'], [30, 60, '#ffd23a', 'Medium'], [60, 85, '#7fc4e8', 'Moist'], [85, 100, '#4ea4ff', 'Damp']];
+const DEW_ZONES = [[0, 55, '#ffd23a', 'Low'], [55, 65, '#5cd18a', 'Sticky'], [65, 80, '#ff6b5b', 'Muggy']];
+const zoneOf = (Z, v) => Z.find(z => v < z[1]) || Z[Z.length - 1];
+const dewWord = d => d < 30 ? 'Very low' : d >= 70 ? 'Very muggy' : zoneOf(DEW_ZONES, d)[3];
+const bxSec = (h, t) => t ? `<div class="bx-sec"><div class="bx-h">${h}</div>${t}</div>` : '';
+const bxPage = (dial, col, word, head, main, secs) => `<div class="bx-row"><div class="bx-left">${dial}</div><div class="bx-right">` +
+  `<div class="bx-tw" style="color:${col}">${word}</div>` +
+  `<div class="bx-sec bx-exp" style="border-color:${col}"><div class="bx-h">${head}</div>${main}</div>${secs}</div></div>`;
+function humPop(T) {
+  if (!T || T.humidity == null || T.now == null) return '<div class="bx-sec">No humidity reading yet.</div>';
+  const h = T.humidity, t = Math.round(T.now), d = T.dew ?? 0, z = zoneOf(HUM_ZONES, h);
+  let feel = t >= 70 || d >= 60 ? (d >= 70 ? 'Very muggy. Sweat hardly dries, so your body has trouble cooling off. Take breaks and drink water.'
+        : d >= 65 ? 'Muggy. Sweat dries slowly, so it feels hotter than the thermometer says.'
+        : d >= 55 ? 'A little sticky, but not bad.' : 'Comfortable. The air is dry enough for sweat to dry quickly.')
+    : t >= 45 ? (h >= 85 ? 'Damp, but too cool to feel muggy. Wet decks and docks will be slow to dry.'
+        : h < 30 ? 'Dry and comfortable.' : 'Comfortable. At this temperature you won\u2019t notice the moisture much.')
+    : (h >= 85 ? 'Cold and damp. Anything wet will be slow to dry.'
+        : h < 30 ? 'Cold and dry. Skin and lips can dry out.' : 'Cold, but the moisture in the air won\u2019t change how it feels much.');
+  if (T.feels != null && Math.round(T.feels) - t >= 3) feel += ` It feels like ${Math.round(T.feels)}&deg;.`;
+  const es = f => { const c = (f - 32) / 1.8; return Math.exp(17.625 * c / (243.04 + c)); };   // how much moisture air can hold
+  const inside = T.dew != null && t < 50 ? Math.min(100, Math.round(100 * es(d) / es(70))) : null;
+  return bxPage(bxDial({v: h, lo: 0, hi: 100, zones: HUM_ZONES, step: 5, big: k => k % 5 === 0, text: h + '%', unit: 'humidity'}),
+    z[2], z[3], 'What it feels like', feel,
+    bxSec('What the number means', `The air is holding ${h}% of the moisture it can hold at ${t}&deg;. ` +
+      (h >= 95 ? 'That\u2019s full or close to it, which is when fog, mist and dew form.' : 'At 100% it would be full, and fog or dew would form.')) +
+    bxSec('Why it changes during the day', 'Warm air can hold more moisture than cold air. So humidity is usually highest around sunrise and lowest in the afternoon, even if the moisture in the air stays the same.') +
+    bxSec('Inside the house', inside == null ? '' : `Heated to 70&deg;, this outside air would be only about ${inside}% humidity. That\u2019s why houses feel dry in winter.`));
+}
+function dewPop(T, days) {   // days[0] is tomorrow
+  if (!T || T.dew == null || T.now == null) return '<div class="bx-sec">No dew point reading yet.</div>';
+  const d = Math.round(T.dew) || 0, t = Math.round(T.now) || 0, gap = Math.max(0, t - d), z = zoneOf(DEW_ZONES, d);
+  const f = days && days[0], low = f && f.low != null ? Math.round(f.low) || 0 : null;
+  let next = '';
+  if (gap <= 2) next = 'The air is nearly full of moisture right now, so fog or mist is possible' + (t <= 32 ? ', and it can freeze on roads and docks.' : '.') + ' ';
+  if (low != null) {
+    const lead = `${f.day}\u2019s low is forecast at ${low}&deg;, `, over = low - d, ice = low <= 34 ? 'frost' : 'dew';
+    next += over <= 2 ? lead + (over < 0 ? 'below' : over === 0 ? 'the same as' : 'just above') + ` the dew point. Expect ${ice}` +
+        (ice === 'dew' ? ' and maybe fog' : ' on cars and grass') + ' if it\u2019s clear and calm.'
+      : over <= 6 ? lead + `close to the dew point. Some ${ice} is possible on cars and grass if it\u2019s clear and calm.`
+      : lead + `well above the dew point, so dew, frost and fog aren\u2019t likely.`;
+  }
+  const feel = d >= 70 ? 'Very muggy. Sweat hardly dries, and there\u2019s plenty of moisture to feed thunderstorms.'
+    : d >= 65 ? 'Muggy. Sweat dries slowly, and there\u2019s moisture to feed thunderstorms.'
+    : d >= 55 ? (t >= 65 ? 'A little sticky, mostly in the evening.' : 'The air is moist, but it\u2019s too cool to feel muggy.')
+    : d >= 30 ? (t >= 65 ? 'Dry and comfortable.' : gap <= 5 ? 'Damp, but not muggy. Air this cool can\u2019t hold much moisture.' : 'Not muggy. You won\u2019t notice the moisture much.')
+    : t < 50 ? 'Not muggy. There\u2019s very little moisture in the air, so skin and lips can dry out and you may get static shocks indoors.'
+    : 'Very dry air. Skin and lips can dry out, and you may get static shocks indoors.';
+  return bxPage(bxDial({v: d, lo: 0, hi: 80, zones: DEW_ZONES, step: 5, big: k => k % 4 === 0, text: d + '&deg;', unit: 'dew point'}),
+    z[2], dewWord(d), next ? 'What to expect' : 'How the air feels', next || feel,
+    bxSec('What the number means', `If the air cooled to ${d}&deg;, it would be full and ${d <= 32 ? 'frost' : 'dew'} or fog would start to form. ` +
+      (gap ? `It\u2019s ${t}&deg; now, so that\u2019s ${gap} degree${gap === 1 ? '' : 's'} away.` : 'It\u2019s there now.')) +
+    bxSec('How the air feels', next ? feel : '') +
+    bxSec('Dew point or humidity?', 'Humidity goes up and down with the temperature all day. Dew point only changes when the moisture does, so it\u2019s the better guide to how muggy it feels.'));
+}
+const BX_POPS = {   // kind (data-pop): [title, contents from the weather data]
+  baro: ['Barometer', W => baroPop(W.baro, W.days)],
+  rain: ['Rain, last 12 months', (W, narrow) => rainPop(W.rain, narrow)],
+  hum: ['Humidity', W => humPop(W.temp)],
+  dew: ['Dew point', W => dewPop(W.temp, W.days)]};
 const UVCOLOR = {Low: '#5fd35f', Moderate: '#ffe600', High: '#ff9a1f', 'Very High': '#ff4b4b', Extreme: '#b46cff'};
 function renderWeather(W) {
   if (!W) return;
@@ -5137,14 +5203,14 @@ function zoomRadar(dz) {
 $('r-in').addEventListener('click', e => { e.stopPropagation(); zoomRadar(1); });
 $('r-out').addEventListener('click', e => { e.stopPropagation(); zoomRadar(-1); });
 
-// ---------------------------------------------------------------- Barometer / Rain pop-ups
-// Tap the Barometer or Rain tile (the ones with the small (i)) for a pop-up that explains it.
+// ---------------------------------------------------------------- Weather pop-ups
+// Tap Barometer, Rain, Humidity or Dew point (the ones with the small (i)) for a pop-up that explains it.
 // Tap anywhere to close; it also closes by itself after a minute or when the screen changes.
 var BX = {W: null, kind: null, t: null};   // var: show() can run before this line
 function bxFill() {
   const W = BX.W || {};
-  $('bx-title').textContent = BX.kind === 'baro' ? 'Barometer' : 'Rain, last 12 months';
-  $('bx-body').innerHTML = BX.kind === 'baro' ? baroPop(W.baro, W.days) : rainPop(W.rain);
+  $('bx-title').textContent = BX_POPS[BX.kind][0];
+  $('bx-body').innerHTML = BX_POPS[BX.kind][1](W);
 }
 function bxOpen(kind) { BX.kind = kind; bxFill(); $('bx-back').classList.add('show'); clearTimeout(BX.t); BX.t = setTimeout(bxClose, 60000); }
 function bxClose() { if (!BX) return; BX.kind = null; clearTimeout(BX.t); $('bx-back').classList.remove('show'); }
@@ -6111,7 +6177,7 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   main { padding:4px 14px calc(var(--sab) + 92px); }
   .pane { display:none; } .pane.on { display:block; }
   .card { background:var(--card); border-radius:18px; padding:16px; margin-bottom:12px; }
-  /* Barometer / Rain tap pop-ups (same contents as the display's) */
+  /* Barometer / Rain / Humidity / Dew point tap pop-ups (same contents as the display's) */
   .bx-tap { position:relative; cursor:pointer; }
   .bx-i { position:absolute; top:12px; right:12px; width:22px; height:22px; border-radius:50%; border:2px solid #5f86b0; color:#9cc4ec;
           font:italic 700 14px Georgia,serif; display:flex; align-items:center; justify-content:center; }
@@ -6135,7 +6201,7 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   .big { font-size:64px; font-weight:800; letter-spacing:-.03em; line-height:1; margin:6px 0 4px; }
   .big small { font-size:22px; color:var(--dim); font-weight:600; margin-left:4px; }
   .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap:12px; }   /* one column when there isn't room for two */
-  .grid2 .card { margin:0; }
+  .grid2 .card { margin:0; } .grid2 .bx-i { top:36px; }   /* beside the number, clear of the STATION / MODEL badge */
   .grid2 .lbl { white-space:nowrap; letter-spacing:.1em; } .grid2 .lbl .src { margin-left:4px; }
   .val { font-size:26px; font-weight:750; margin-top:4px; }
   .sub { font-size:13px; color:var(--dim); margin-top:3px; }
@@ -6477,11 +6543,12 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
     <div class="grid2">
       <div class="card"><div class="lbl">Wind <span class="src" data-src="wind"></span></div><svg class="compass" id="w-comp" viewBox="-30 -30 60 60"></svg>
         <div class="val" id="w-wind">--</div><div class="sub" id="w-gust"></div></div>
-      <div class="card"><div class="lbl">Humidity <span class="src" data-src="temp"></span></div><div class="val" id="w-hum">--</div><div class="sub" id="w-dew"></div></div>
       <div class="card bx-tap" data-pop="rain"><span class="bx-i">i</span><div class="lbl">Rain <span class="src" data-src="rain"></span></div><div class="val" id="w-rain">--</div><div class="sub" id="w-rain2"></div></div>
+      <div class="card bx-tap" data-pop="hum"><span class="bx-i">i</span><div class="lbl">Humidity <span class="src" data-src="temp"></span></div><div class="val" id="w-hum">--</div><div class="sub" id="w-hum2"></div></div>
+      <div class="card bx-tap" data-pop="dew"><span class="bx-i">i</span><div class="lbl">Dew point <span class="src" data-src="temp"></span></div><div class="val" id="w-dew">--</div><div class="sub" id="w-dew2"></div></div>
       <div class="card bx-tap" data-pop="baro"><span class="bx-i">i</span><div class="lbl">Barometer <span class="src" data-src="baro"></span></div><div class="val" id="w-baro">--</div><div class="sub" id="w-baro2"></div></div>
       <div class="card"><div class="lbl">UV index</div><div class="val" id="w-uv">--</div></div>
-      <div class="card"><div class="lbl">Today's range</div><div class="val" id="w-range">--</div><div class="sub" id="w-range2"></div></div>
+      <div class="card" style="grid-column:1/-1"><div class="lbl">Today's range</div><div class="val" id="w-range">--</div><div class="sub" id="w-range2"></div></div>
     </div>
     <div class="card" style="margin-top:12px"><div class="sunhd"><div class="lbl">Sun</div><span class="suntag" id="s-tag"></span></div>
       <svg id="sun-svg" viewBox="0 0 400 150"></svg>
@@ -6885,13 +6952,13 @@ $('pm-marks').addEventListener('click', e => {   // tap a boat on the map: jump 
   c.scrollIntoView({behavior: 'smooth', block: 'center'});
   c.classList.remove('hl'); void c.offsetWidth; c.classList.add('hl');
 });
-// Barometer / Rain pop-ups: tap the card, tap anywhere to close
+// Weather pop-ups: tap a card with an (i), tap anywhere to close
 let bxKind = null;
 function bxFill() {
   if (bxKind && bxKind.startsWith('wx:')) return wxFill(bxKind.slice(3));
   const W = (S && S.weather) || {};
-  $('bx-title').textContent = bxKind === 'baro' ? 'Barometer' : 'Rain, last 12 months';
-  $('bx-body').innerHTML = bxKind === 'baro' ? baroPop(W.baro, W.days) : rainPop(W.rain, true);
+  $('bx-title').textContent = BX_POPS[bxKind][0];
+  $('bx-body').innerHTML = BX_POPS[bxKind][1](W, true);
 }
 document.querySelectorAll('.bx-tap').forEach(t => t.addEventListener('click', () => { bxKind = t.dataset.pop; bxFill(); $('bx-back').classList.add('show'); }));
 $('bx-back').addEventListener('click', e => {
@@ -6911,7 +6978,8 @@ function renderWeather() {
   const deg = Wd.deg ?? null;
   $('w-comp').innerHTML = `<circle r="27" fill="none" stroke="#3a5778" stroke-width="3"/><text y="-17" text-anchor="middle" font-size="9" fill="#9fb3c8" font-weight="700">N</text>` +
     (deg != null ? `<path d="M0,-22 L6,4 L0,0 L-6,4 Z" fill="#ff8a5a" transform="rotate(${deg + 180})"/>` : '');
-  $('w-hum').textContent = `${T.humidity}%`; $('w-dew').innerHTML = `Dew point ${fx(T.dew, 0)}&deg;`;
+  $('w-hum').textContent = T.humidity == null ? '--' : `${T.humidity}%`; $('w-hum2').textContent = T.humidity == null ? '' : zoneOf(HUM_ZONES, T.humidity)[3];
+  $('w-dew').innerHTML = `${fx(T.dew, 0)}&deg;`; $('w-dew2').textContent = T.dew == null ? '' : dewWord(Math.round(T.dew));
   $('w-rain').textContent = `${fx(R.today, 2)}"`;
   $('w-rain2').textContent = `${R.raining ? 'Raining now · ' : ''}Month ${fx(R.month, 2)}" · Year ${fx(R.year, 1)}"`;
   $('w-baro').textContent = fx(B.now, 2);
