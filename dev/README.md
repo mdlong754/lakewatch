@@ -19,6 +19,7 @@ Run from the repo folder:
 | `WXALERTS=tornado,winter ...` | with either script: made-up weather warnings (`tornado`, `winter`, `lightning`) from `wx_alerts_fake.py`. Phone: `python3 dev/phone_shot.py wx:open` (full text) or `wx:slim` (closed, slim bar) |
 | `WATER=algae,aep ...` | with either script: made-up lake water alerts (teal): an algae advisory with its lake map spot, an unusual AEP notice (`wx_alerts_fake.water`) |
 | `python3 dev/tablet_shot.py traffic` | the iPad page (login, then the named display screens, or all of them). `SIZE=1133x744` for an iPad mini (default 1180x820) |
+| `python3 dev/mouse_check.py` | no picture: checks that the display works with a mouse at /display, and that no arrow shows for taps on the Pi |
 | `python3 dev/metar_shot.py`, `dev/radar_shot.py`, `dev/chart_shot.py` | single screens |
 
 The fake data lives in `traffic_data.py`, `fake_weather.py`, `metar_fake.py`, `flow_fake.py` and `lakemap_fake.py`. `aep_sample.html` is a cut-down copy of AEP's hydro page for testing `parse_aep()`.

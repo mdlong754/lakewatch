@@ -68,6 +68,7 @@ Navigation: swipe, or tap the hidden edge zones (faint arrows show for a few sec
 
 - Michael wanted an iPad to look exactly like the display. `/display` on the phone server (`TABLET_PAGE`) shows the display's own `PAGE` (`/display/screen`, from `display_page(tablet=True)`) in a 16:10 frame, so a change to a display screen reaches the iPad with no extra work. The phone page sends iPads there by itself; `/?phone` keeps the phone layout.
 - Size things on the display in vh/vw (or multiples of `innerHeight`), never plain px, or they come out too big on the iPad. Fixed-size stages (lake map, radar map) are scaled inside the page.
+- The mouse arrow is hidden until a real mouse moves (class `mouse` on `<html>`), so finger taps on the Pi never show it. On the Pi it hides again after 5 s; at `/display` it stays.
 - `ON_TABLET` turns off the hold-to-exit ring. `/api/exit-kiosk` isn't served to phones or iPads anyway.
 - Test render: `python3 dev/tablet_shot.py` (all screens) or `SIZE=1133x744 python3 dev/tablet_shot.py weather`.
 

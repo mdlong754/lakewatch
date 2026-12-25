@@ -3682,10 +3682,13 @@ PAGE = r"""<!doctype html>
           --up:#5cd18a; --down:#ff8a65; --flat:#ffd166; --accent:#3d8bd9; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { height:100%; background:var(--bg); color:var(--text);
-              font-family:"Helvetica Neue",Arial,sans-serif; overflow:hidden; cursor:none;
+              font-family:"Helvetica Neue",Arial,sans-serif; overflow:hidden;
               -webkit-user-select:none; user-select:none; touch-action:none;
               -webkit-touch-callout:none; -webkit-text-size-adjust:100%; }
-  button { font:inherit; border:none; cursor:none; -webkit-tap-highlight-color:transparent; }
+  button { font:inherit; border:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  html:not(.mouse), html:not(.mouse) * { cursor:none !important; }   /* the arrow only shows for a real mouse (see "mouse") */
+  html.mouse { cursor:default; }
+  .bx-tap, .lm-boat, #alert-pop, #wx-pop, #wq-pop, #wx-chip, #wq-chip { cursor:pointer; }
   .screen { position:absolute; inset:0; display:none; flex-direction:column;
             align-items:center; justify-content:center; padding:3vh 3vw 7vh; }
   .screen.show { display:flex; }
@@ -4617,6 +4620,29 @@ function navHint() {
 }
 document.addEventListener('pointerdown', navHint, true);
 navHint();
+// mouse: show the arrow (and the edge arrows) while someone moves a real mouse, on a computer or over remote control
+// of the Pi. The Pi can report finger taps as mouse clicks, each with one jump to the spot, so only several moves in a
+// row with no button down count. On the Pi's own screen the arrow goes away after a few seconds without moving.
+(() => {
+  const root = document.documentElement; let n = 0, last = 0, lx = null, ly = null, tHide = null;
+  const hide = () => { n = 0; root.classList.remove('mouse'); };
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    if (e.clientX === lx && e.clientY === ly) return;      // the browser repeats the last spot when the page changes
+    lx = e.clientX; ly = e.clientY;
+    const on = root.classList.contains('mouse');
+    if (!on) {
+      if (e.buttons) return;
+      const now = performance.now();
+      n = now - last < 500 ? n + 1 : 1; last = now;
+      if (n < 4) return;
+      root.classList.add('mouse');
+    }
+    if (!e.buttons) navHint();
+    clearTimeout(tHide); if (!ON_TABLET) tHide = setTimeout(hide, 5000);
+  }, true);
+  document.addEventListener('pointerdown', e => { n = 0; if (e.pointerType !== 'mouse') hide(); }, true);
+})();
 let x0 = null;   // swipe left/right
 document.addEventListener('pointerdown', e => { x0 = e.clientX; });
 document.addEventListener('pointerup', e => {
