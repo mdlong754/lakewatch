@@ -6134,7 +6134,7 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   .lbl { font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); font-weight:700; }
   .big { font-size:64px; font-weight:800; letter-spacing:-.03em; line-height:1; margin:6px 0 4px; }
   .big small { font-size:22px; color:var(--dim); font-weight:600; margin-left:4px; }
-  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap:12px; }   /* one column when there isn't room for two */
   .grid2 .card { margin:0; }
   .grid2 .lbl { white-space:nowrap; letter-spacing:.1em; } .grid2 .lbl .src { margin-left:4px; }
   .val { font-size:26px; font-weight:750; margin-top:4px; }
@@ -6358,6 +6358,21 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   .boat .kv { font-size:13px; color:var(--dim); line-height:1.5; } .boat .kv b { color:var(--text); font-weight:600; }
   .boat.hl { animation:hl 1.6s ease-out; } @keyframes hl { 0% { background:#2b5583; } 100% { background:transparent; } }
   .offline { background:#5a1f1f; color:#ffd0d0; border-radius:12px; padding:10px 14px; font-size:14px; margin-bottom:12px; display:none; }
+  /* narrow screens: an iPhone with Larger Text display or a zoomed-in page is only 230-340px wide to the app */
+  @media (max-width:350px) {
+    .wx-hero svg { width:64px; height:64px; } .wx-hero > div { min-width:0; } .wx-now { font-size:50px; }
+    .days .dy { grid-template-columns:44px 36px 1fr; row-gap:2px; }
+    .days .rw { grid-column:2 / -1; text-align:left; } .days .rw br { display:none; } .days .rw .rc:not(:last-child)::after { content:' \00b7  '; }
+    .mhead { gap:6px; } .mtile { min-width:0; padding:10px 2px; } .mtile b { font-size:20px; } .mtile small { font-size:9px; letter-spacing:.04em; }
+    #m-moonrow span, #m-moonrow b { white-space:normal; }
+    header #upd { text-align:right; }
+  }
+  @media (max-width:290px) {
+    header h1 { font-size:24px; } .days .rw { grid-column:1 / -1; white-space:normal; }
+    .big { font-size:46px; } .big small { font-size:17px; } .gas { flex-wrap:wrap; }
+    .seg button { font-size:11.5px; } .arow { gap:8px; } .arow b { font-size:15px; }
+    .pc-tiles { grid-template-columns:1fr; } .mmoon b { flex-wrap:wrap; justify-content:flex-end; }
+  }
 </style>
 </head><body>
 <header><h1 id="title">Lake</h1><a id="todisplay" href="/display">Show the full display</a><div id="upd"></div></header>
@@ -6914,7 +6929,7 @@ function renderWeather() {
   const D = W.days || [];
   $('w-days').innerHTML = D.length ? D.map(d => `<div class="dy"><span class="dn">${esc(d.day)}</span><svg viewBox="0 0 100 100">${skyIcon(d.group, true)}</svg>
       <span class="hl"><span class="hi">${fx(d.high, 0)}&deg;</span> <span class="lo">${fx(d.low, 0)}&deg;</span></span>
-      <span class="rw"><span class="rc">${d.rain_chance ?? '--'}% rain</span><br>${d.wind == null ? '' : d.wind + ' mph ' + esc(d.wind_dir || '')}</span></div>`).join('')
+      <span class="rw"><span class="rc">${d.rain_chance ?? '--'}% rain</span>${d.wind == null ? '' : '<br>' + d.wind + ' mph ' + esc(d.wind_dir || '')}</span></div>`).join('')
     : '<div class="sub">Forecast not available right now</div>';
   renderPhoneMoon();
   $('w-range').innerHTML = `${fx(T.low, 0)}&deg; / ${fx(T.high, 0)}&deg;`;
