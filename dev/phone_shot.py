@@ -50,7 +50,7 @@ with sync_playwright() as p:
         elif t.startswith("boat:"):
             pg.evaluate("go('map')"); pg.wait_for_timeout(1500); pg.click(f".pm-boat[data-k='{t[5:]}']"); pg.wait_for_timeout(500); t = "map_" + t[5:]
         elif t.startswith("pop:"):     # pop:baro / pop:rain opens the Weather card's pop-up
-            pg.evaluate("go('weather')"); pg.wait_for_timeout(1200); pg.evaluate(f"document.querySelector(\".bx-tap[data-pop='{t[4:]}']\").click()"); pg.wait_for_timeout(500); t = "pop_" + t[4:]
+            pg.evaluate("go('weather')"); pg.wait_for_timeout(1200); pg.evaluate(f"document.querySelector(\"[data-pop^='{t[4:]}']\").click()"); pg.wait_for_timeout(500); t = "pop_" + t[4:]
         elif t in ("wx:open", "wx:slim"):   # weather warning: open its full text, or close it to the slim bar
             pg.evaluate("go('weather')"); pg.wait_for_timeout(1200)
             pg.evaluate("document.querySelector('#wxalert .ax').click()" if t == "wx:slim" else "document.querySelector('#wxalert').click()")

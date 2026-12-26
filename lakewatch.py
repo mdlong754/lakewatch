@@ -605,10 +605,12 @@ def get_weather():
                    "wind_gusts_10m,shortwave_radiation,uv_index,is_day",
         "minutely_15": "wind_speed_10m",
         "hourly": "temperature_2m,weather_code,pressure_msl,precipitation,precipitation_probability,"
-                  "wind_speed_10m,wind_direction_10m,wind_gusts_10m,shortwave_radiation",
+                  "wind_speed_10m,wind_direction_10m,wind_gusts_10m,shortwave_radiation,"
+                  "apparent_temperature,relative_humidity_2m,is_day",
         "daily": "temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,"
                  "precipitation_sum,precipitation_probability_max,weather_code,"
-                 "wind_speed_10m_max,wind_direction_10m_dominant",
+                 "wind_speed_10m_max,wind_direction_10m_dominant,wind_gusts_10m_max,"
+                 "uv_index_max,snowfall_sum",
         "temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch",
         "timezone": "America/New_York", "past_days": 31, "forecast_days": 7})
     global _om_raw
@@ -750,13 +752,30 @@ def summarize_weather(d):
             "day": days[i].strftime("%a"), "date": days[i].isoformat(), "group": g, "text": words,
             "high": r1(daily("temperature_2m_max", i), 0), "low": r1(daily("temperature_2m_min", i), 0),
             "rain_chance": daily("precipitation_probability_max", i), "rain": r1(daily("precipitation_sum", i), 2),
+            "snow": r1(daily("snowfall_sum", i), 1), "gust": r1(daily("wind_gusts_10m_max", i), 0), "uv": r1(daily("uv_index_max", i), 0),
+            "sunrise": hour_label(datetime.fromisoformat(daily("sunrise", i))) if daily("sunrise", i) else "",
+            "sunset": hour_label(datetime.fromisoformat(daily("sunset", i))) if daily("sunset", i) else "",
             "wind": r1(daily("wind_speed_10m_max", i), 0),
             "wind_dir": compass(daily("wind_direction_10m_dominant", i) or 0)[0]
                         if daily("wind_direction_10m_dominant", i) is not None else ""})
 
+    # hour by hour from this hour to the end of those days, for the tap pop-ups (one list per reading, same order)
+    last_day = days[min(ti + 5, len(days) - 1)]
+    span = [i for i, h in enumerate(hours) if h >= now.replace(minute=0, second=0, microsecond=0) and h.date() <= last_day]
+    def hourly(key, n=0):
+        v = H.get(key) or []
+        return [r1(v[i], n) if i < len(v) else None for i in span]
+    skies = [sky(c) for c in hourly("weather_code")]
+    hours_out = {
+        "time": [H["time"][i][:13] for i in span], "group": [g for g, _ in skies], "text": [w for _, w in skies],
+        "temp": hourly("temperature_2m"), "feels": hourly("apparent_temperature"), "hum": hourly("relative_humidity_2m"),
+        "chance": hourly("precipitation_probability"), "rain": hourly("precipitation", 2),
+        "wind": hourly("wind_speed_10m"), "gust": hourly("wind_gusts_10m"),
+        "dir": [compass(d)[0] if d is not None else "" for d in hourly("wind_direction_10m")], "is_day": hourly("is_day")}
+
     return {
         "place": WEATHER_PLACE, "updated": now.isoformat(),
-        "days": days_out,
+        "days": days_out, "hours": hours_out,
         "is_day": bool(cur.get("is_day")),
         "forecast": {
             "group": group, "text": sky_text, "temp": r1(H["temperature_2m"][ni], 0),
@@ -3842,7 +3861,7 @@ PAGE = r"""<!doctype html>
   .dot { display:inline-block; width:1.3vh; height:1.3vh; border-radius:50%; margin-right:.6vw; }
   .dot.ok { background:#3fd46b; box-shadow:0 0 .8vh #3fd46b; } .dot.warn { background:#ffb24a; } .dot.info { background:#7fb2e5; }
   .wx-now { border:.25vh solid #7fb2e5; border-radius:1vh; padding:2vh 1.8vw; display:flex; flex-direction:column;
-            justify-content:space-between; min-width:0; min-height:0; }
+            justify-content:space-between; min-width:0; min-height:0; position:relative; }
   .wx-hero { display:flex; align-items:center; gap:1.4vw; min-width:0; }
   .wx-hero svg { width:17vh; height:17vh; flex:none; }
   #t-now { font-size:19vh; font-weight:300; color:#6bf08f; line-height:.9; letter-spacing:-.02em; white-space:nowrap; }
@@ -4092,6 +4111,15 @@ PAGE = r"""<!doctype html>
   .bx-row { display:flex; gap:2.4vw; align-items:flex-start; } .bx-left { flex:none; } .bx-right { flex:1; min-width:0; }
   .bx-dial { width:52vh; height:52vh; display:block; } .bx-chart { width:100%; height:46vh; display:block; }
   .bx-two { display:grid; grid-template-columns:1fr 1fr; gap:2.4vw; }
+  /* hour-by-hour pop-ups (current temperature, forecast days) */
+  #bx-pop.wide { width:93vw; padding-left:2vw; padding-right:2vw; display:flex; flex-direction:column; }
+  .wide #bx-body { min-height:0; display:flex; flex-direction:column; } .wide #bx-body > * { flex:none; } .wide #bx-body > .hr-chart { flex:0 1 auto; min-height:0; }   /* a long story squeezes the chart */
+  .hr-top { display:flex; align-items:center; gap:1.4vw; } .hr-top > svg { width:13vh; height:13vh; flex:none; }
+  .hr-t { font-size:8vh; color:#fff; line-height:1; white-space:nowrap; } .hr-t small { display:block; font-size:2.8vh; color:#d6e6ff; margin-top:.8vh; }
+  .hr-t .hi { color:#ff8a5a; } .hr-t .lo { color:#7fb2e5; }
+  .hr-stats { flex:1; display:grid; grid-template-columns:repeat(4,auto); justify-content:space-evenly; gap:.6vh 1.4vw; line-height:1.3; margin-right:4vw; }
+  .hr-stats small { display:block; font-size:2vh; color:#8fa8c8; } .hr-stats b { font-size:2.8vh; font-weight:600; color:#fff; white-space:nowrap; }
+  .hr-say { font-size:2.7vh; } .hr-chart { width:100%; height:auto; display:block; margin-top:1.6vh; }
   .bx-note { margin-top:1.4vh; color:#8fa8c8; font-size:2.1vh; } .bx-note b { color:#fff; } .bx-l { font-size:2.5vh; } .bx-rt { text-align:right; } .bx-c { text-align:center; }
   #exithold { position:fixed; width:16vh; height:16vh; margin:-8vh 0 0 -8vh; z-index:9999; pointer-events:none;
               display:none; border-radius:50%; background:rgba(10,25,40,.55); }
@@ -4307,9 +4335,10 @@ PAGE = r"""<!doctype html>
   <div class="wx-top"><div class="wx-clock"><b id="c-time"></b><span id="c-date"></span></div>
     <div class="wx-pills"><span class="wx-pill" id="w-place"></span></div></div>
   <div class="wx-now">
-    <div class="wx-hero"><svg id="fc-icon" viewBox="0 0 100 100"></svg><div id="t-now">--</div>
+    <span class="bx-i bx-tap" data-pop="now">i</span>
+    <div class="wx-hero bx-tap" data-pop="now"><svg id="fc-icon" viewBox="0 0 100 100"></svg><div id="t-now">--</div>
       <div class="wx-cond"><span id="fc-text">--</span><div id="t-feel"></div></div></div>
-    <div class="wx-lh"><div><span class="blue" id="t-lo">--</span><small id="t-lot"></small></div>
+    <div class="wx-lh bx-tap" data-pop="now"><div><span class="blue" id="t-lo">--</span><small id="t-lot"></small></div>
       <div class="bar"><i id="t-dot"></i></div><div><span class="red" id="t-hi">--</span><small id="t-hit"></small></div>
       <div id="t-hr"></div></div>
     <div class="wx-four">
@@ -4910,6 +4939,107 @@ function dewPop(T, days) {   // days[0] is tomorrow
     bxSec('How the air feels', next ? feel : '') +
     bxSec('Dew point or humidity?', 'Humidity goes up and down with the temperature all day. Dew point only changes when the moisture does, so it\u2019s the better guide to how muggy it feels.'));
 }
+// Hour-by-hour pop-ups: 'now' (tap the current temperature: the next 24 hours) and 'day:2026-12-27' (tap a forecast day).
+// W.hours holds one list per reading, all in the same order; times are Smith Mountain Lake time, like "2026-12-27T14".
+const hrIdx = (H, day) => {   // which entries to show
+  if (!H || !H.time) return [];
+  const all = H.time.map((t, i) => i);
+  if (day) return all.filter(i => H.time[i].slice(0, 10) === day);
+  const p = {}; new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23'})
+    .formatToParts(new Date()).forEach(x => { p[x.type] = x.value; });
+  return all.filter(i => H.time[i] >= `${p.year}-${p.month}-${p.day}T${p.hour}`).slice(0, 24);
+};
+const hrNum = t => (+t.slice(11, 13) % 12) || 12, hrAp = t => +t.slice(11, 13) < 12 ? 'AM' : 'PM', hrLab = t => `${hrNum(t)} ${hrAp(t)}`;
+const dayName = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-US', o || {weekday: 'long'});
+function hrStory(H, ix) {   // the hours in a few plain sentences
+  const out = [], first = H.time[ix[0]].slice(0, 10);
+  const at = i => hrLab(H.time[i]) + (H.time[i].slice(0, 10) !== first ? ` ${dayName(H.time[i].slice(0, 10))}` : '');
+  const best = (k, up) => ix.filter(i => H[k][i] != null).reduce((a, i) => a == null || (up ? H[k][i] > H[k][a] : H[k][i] < H[k][a]) ? i : a, null);
+  // rain or snow: the stretches with a 40% chance or more
+  const runs = [];
+  ix.forEach((i, n) => { if ((H.chance[i] || 0) < 40) return;
+    const r = runs[runs.length - 1]; if (r && r.end === n - 1) { r.end = n; r.ix.push(i); } else runs.push({end: n, ix: [i]}); });
+  const kind = L => { const g = L.map(i => H.group[i]), r = g.includes('rain'), s = g.includes('snow');
+    return g.includes('storm') ? 'Thunderstorms' : r && s ? 'Rain or snow' : s ? 'Snow' : 'Rain'; };
+  const pk = best('chance', true), pc = pk == null ? null : H.chance[pk];
+  if (runs.length) {
+    runs.slice(0, 2).forEach((r, n) => {
+      const a = r.ix[0], b = r.ix[r.ix.length - 1], top = Math.max(...r.ix.map(i => H.chance[i])), all = r.ix.length === ix.length;
+      const when = all ? 'all through these hours' : a === b ? `around ${at(a)}` : a === ix[0] ? `until about ${at(b)}`
+        : b === ix[ix.length - 1] ? `from about ${at(a)} on` : `from about ${at(a)} to ${at(b)}`;
+      out.push(n ? `${kind(r.ix)} again ${when} (${top}%).` : `${kind(r.ix)} ${top >= 70 ? 'likely' : 'possible'} ${when} (${top}% chance).`);
+    });
+  } else if (pc != null) out.push(pc >= 15 || ix.some(i => ['rain', 'snow', 'storm'].includes(H.group[i])) ? `Only a small chance of ${kind(ix).toLowerCase()}, highest around ${at(pk)} (${pc}%).` : 'No rain expected.');
+  const lo = best('temp', false), hi = best('temp', true);
+  if (lo != null) {
+    out.push(`Coldest around ${at(lo)} at ${whole(H.temp[lo])}&deg;, warmest around ${at(hi)} at ${whole(H.temp[hi])}&deg;.`);
+    const fl = best('feels', false), fh = best('feels', true);
+    if (fl != null && H.feels[fl] <= 45 && H.feels[fl] <= H.temp[fl] - 5) out.push(`It will feel like ${whole(H.feels[fl])}&deg; around ${at(fl)}.`);
+    else if (fh != null && H.feels[fh] >= 85 && H.feels[fh] >= H.temp[fh] + 4) out.push(`It will feel like ${whole(H.feels[fh])}&deg; around ${at(fh)}.`);
+  }
+  const g = best('gust', true);
+  if (g != null && H.gust[g] >= 20) out.push(`Wind gusts up to ${whole(H.gust[g])} mph around ${at(g)}.`);
+  return out.join(' ');
+}
+function hrChart(H, ix) {   // the display: every hour across, temperature line on top, chance of rain bars below
+  const X0 = 96, CW = 66, n = ix.length, WW = X0 + CW * n, x = k => X0 + CW * k + CW / 2;
+  const T = ix.map(i => H.temp[i]), ok = T.filter(v => v != null), lo = Math.min(...ok), hi = Math.max(...ok);
+  const yT = v => 262 - 82 * (v - lo) / Math.max(6, hi - lo), yR = v => 460 - 96 * v / 100;
+  const tx = (px, y, t, size, fill, o) => `<text x="${px}" y="${y}" text-anchor="middle" font-size="${size}" fill="${fill}" ${o || ''}>${t}</text>`;
+  const side = (y, t) => t.split('|').map((w, k) => `<text x="0" y="${y + k * 25}" font-size="22" fill="#8fa8c8">${w}</text>`).join('');
+  const big = ix.some(i => H.temp[i] > 99 || H.feels[i] > 99);   // three digits need smaller numbers
+  let s = '', pts = [];
+  ix.forEach((i, k) => {
+    const t = H.time[i], px = x(k), day = H.is_day[i] !== 0;
+    if (!day) s += `<rect x="${X0 + CW * k}" y="0" width="${CW + .5}" height="604" fill="#081220"/>`;
+    if (k && t.endsWith('T00')) s += `<line x1="${X0 + CW * k}" x2="${X0 + CW * k}" y1="0" y2="604" stroke="#5f86b0" stroke-width="2" stroke-dasharray="6 6"/>`;
+    s += tx(px, 31, hrNum(t), 32, '#fff', 'font-weight="700"') + tx(px, 53, hrAp(t), 20, '#8fa8c8');
+    s += `<svg x="${px - 30}" y="62" width="60" height="60" viewBox="0 0 100 100">${skyIcon(H.group[i], day)}</svg>`;
+    if (H.temp[i] != null) pts.push([px, yT(H.temp[i]), H.temp[i]]);
+    s += tx(px, 330, H.feels[i] == null ? '--' : whole(H.feels[i]) + '&deg;', big ? 23 : 27, '#d6e6ff');
+    const c = H.chance[i];
+    if (c != null) s += `<rect x="${px - 23}" y="${yR(c)}" width="46" height="${Math.max(2, 460 - yR(c))}" rx="4" fill="#4ea4ff" opacity="${c >= 40 ? 1 : .55}"/>` +
+      tx(px, 489, c + '%', c >= 100 ? 21 : 26, c >= 40 ? '#fff' : '#9fc4ea', c >= 40 ? 'font-weight="700"' : '');
+    s += tx(px, 551, whole(H.wind[i]), 29, '#fff') + tx(px, 579, H.dir[i], 20, '#8fa8c8');
+  });
+  s += `<polyline points="${pts.map(q => q[0] + ',' + q[1]).join(' ')}" fill="none" stroke="#ffb43a" stroke-width="5" stroke-linejoin="round"/>` +
+    pts.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="6" fill="#ffb43a"/>` + tx(q[0], q[1] - 16, whole(q[2]) + '&deg;', big ? 25 : 31, '#fff', 'font-weight="700"')).join('');
+  s += side(212, 'Temp') + side(313, 'Feels|like') + side(415, ix.some(i => H.group[i] === 'snow') ? 'Rain or|snow' : 'Chance|of rain') + side(546, 'Wind|mph') +
+    `<line x1="0" x2="${WW}" y1="290" y2="290" stroke="#1f3a58" stroke-width="2"/><line x1="0" x2="${WW}" y1="346" y2="346" stroke="#1f3a58" stroke-width="2"/>` +
+    `<line x1="0" x2="${WW}" y1="510" y2="510" stroke="#1f3a58" stroke-width="2"/>`;
+  return `<svg class="hr-chart" viewBox="0 0 ${WW} 604">${s}</svg>`;
+}
+function hrList(H, ix) {   // the phone: one line per hour
+  return '<div class="hr-list">' + ix.map((i, k) => {
+    const t = H.time[i], c = H.chance[i], f = H.feels[i], apart = f != null && H.temp[i] != null && Math.abs(f - H.temp[i]) >= 3;
+    return (k && t.endsWith('T00') ? `<div class="hr-new">${dayName(t.slice(0, 10))}</div>` : '') +
+      `<div class="hr-row${H.is_day[i] === 0 ? ' night' : ''}"><b>${hrLab(t)}</b><svg viewBox="0 0 100 100">${skyIcon(H.group[i], H.is_day[i] !== 0)}</svg>` +
+      `<span class="t">${whole(H.temp[i])}&deg;${apart ? `<small>feels ${whole(f)}&deg;</small>` : ''}</span>` +
+      `<span class="c${c >= 40 ? ' wet' : ''}">${c == null ? '--' : c + '%'}<small>${H.group[i] === 'snow' ? 'snow' : 'rain'}</small></span>` +
+      `<span class="w">${whole(H.wind[i])}<small><i>mph </i>${H.dir[i]}</small></span></div>`;
+  }).join('') + '</div>';
+}
+const hrStat = (l, v) => v ? `<div><small>${l}</small><b>${v}</b></div>` : '';
+function hrPop(W, day, narrow) {
+  const H = W.hours, T = W.temp || {}, Wd = W.wind || {}, ix = hrIdx(H, day), d = day && (W.days || []).find(q => q.date === day);
+  if (!ix.length || (day && !d)) return '<div class="bx-sec">The hour-by-hour forecast isn\u2019t ready yet. It loads with the next weather update.</div>';
+  const deg = v => v == null ? '' : whole(v) + '&deg;', mph = (v, dir) => v == null ? '' : `${whole(v)} mph${dir ? ' ' + dir : ''}`;
+  const F = W.forecast || {}, hum = ix.map(i => H.hum[i]).filter(v => v != null);
+  const head = day
+    ? `<svg viewBox="0 0 100 100">${skyIcon(d.group, true)}</svg><div class="hr-t"><span class="hi">${deg(d.high)}</span> <span class="lo">${deg(d.low)}</span><small>${d.text}</small></div>`
+    : `<svg viewBox="0 0 100 100">${skyIcon(F.group, W.is_day)}</svg><div class="hr-t">${deg(T.now) || '--'}<small>Feels like ${deg(T.feels) || '--'}</small></div>`;
+  const stats = day
+    ? hrStat('Rain', `${d.rain_chance ?? '--'}%` + (d.rain && !(d.snow >= .1) ? ` &middot; ${d.rain.toFixed(2)}"` : '')) + hrStat('Snow', d.snow >= .1 ? d.snow.toFixed(1) + '"' : '') +
+      hrStat('Wind', mph(d.wind, d.wind_dir)) + hrStat('Gusts', mph(d.gust)) + hrStat('Humidity', hum.length ? `${Math.min(...hum)}&ndash;${Math.max(...hum)}%` : '') +
+      hrStat('UV', d.uv == null ? '' : whole(d.uv)) + hrStat('Sunrise', d.sunrise) + hrStat('Sunset', d.sunset)
+    : hrStat('Low so far', deg(T.low)) + hrStat('High so far', deg(T.high)) +
+      hrStat('Since yesterday', T.per_24h == null ? '' : Math.abs(T.per_24h) < .5 ? 'Same' : `${whole(Math.abs(T.per_24h))}&deg; ${T.per_24h > 0 ? 'warmer' : 'colder'}`) +
+      hrStat('Humidity', T.humidity == null ? '' : T.humidity + '%') + hrStat('Dew point', deg(T.dew)) + hrStat('Wind', mph(Wd.now ?? Wd.avg, Wd.dir)) + hrStat('Gusts', mph(Wd.gust));
+  return `<div class="hr-top">${head}<div class="hr-stats">${stats}</div></div><div class="bx-sec bx-exp hr-say">${hrStory(H, ix)}</div>` + (narrow ? hrList(H, ix) : hrChart(H, ix));
+}
+const bxPop = (kind, W, narrow) => kind === 'now' ? ['Right now and the next 24 hours', hrPop(W, null, narrow)]   // [title, contents]
+  : kind.startsWith('day:') ? [dayName(kind.slice(4), {weekday: 'long', month: 'long', day: 'numeric'}), hrPop(W, kind.slice(4), narrow)]
+  : [BX_POPS[kind][0], BX_POPS[kind][1](W, narrow)];
 const BX_POPS = {   // kind (data-pop): [title, contents from the weather data]
   baro: ['Barometer', W => baroPop(W.baro, W.days)],
   rain: ['Rain, last 12 months', (W, narrow) => rainPop(W.rain, narrow)],
@@ -4960,7 +5090,7 @@ function renderWeather(W) {
   drawSun(S, W.is_day);
   // next 5 days (always Open-Meteo)
   const D = W.days || [];
-  $('w-days').innerHTML = D.length ? D.map(d => `<div class="wx-day"><div class="d">${d.day}</div>
+  $('w-days').innerHTML = D.length ? D.map(d => `<div class="wx-day bx-tap" data-pop="day:${d.date}"><span class="bx-i">i</span><div class="d">${d.day}</div>
       <svg viewBox="0 0 100 100">${skyIcon(d.group, true)}</svg>
       <div class="t"><span class="red">${whole(d.high)}&deg;</span> <span class="blue">${whole(d.low)}&deg;</span></div>
       <div class="r"><span class="blue">&#128167;${d.rain_chance ?? '--'}%</span><span>${d.wind == null ? '' : d.wind + ' ' + d.wind_dir}</span></div></div>`).join('')
@@ -5230,17 +5360,20 @@ $('r-in').addEventListener('click', e => { e.stopPropagation(); zoomRadar(1); })
 $('r-out').addEventListener('click', e => { e.stopPropagation(); zoomRadar(-1); });
 
 // ---------------------------------------------------------------- Weather pop-ups
-// Tap Barometer, Rain, Humidity or Dew point (the ones with the small (i)) for a pop-up that explains it.
+// Tap Barometer, Rain, Humidity or Dew point (the ones with the small (i)) for a pop-up that explains it,
+// or the current temperature or a forecast day for its hour-by-hour weather.
 // Tap anywhere to close; it also closes by itself after a minute or when the screen changes.
 var BX = {W: null, kind: null, t: null};   // var: show() can run before this line
 function bxFill() {
   const W = BX.W || {};
-  $('bx-title').textContent = BX_POPS[BX.kind][0];
-  $('bx-body').innerHTML = BX_POPS[BX.kind][1](W);
+  const [title, html] = bxPop(BX.kind, W);
+  $('bx-title').textContent = title; $('bx-body').innerHTML = html;
+  $('bx-pop').classList.toggle('wide', BX.kind === 'now' || BX.kind.startsWith('day:'));
 }
 function bxOpen(kind) { BX.kind = kind; bxFill(); $('bx-back').classList.add('show'); clearTimeout(BX.t); BX.t = setTimeout(bxClose, 60000); }
 function bxClose() { if (!BX) return; BX.kind = null; clearTimeout(BX.t); $('bx-back').classList.remove('show'); }
 document.querySelectorAll('.bx-tap').forEach(t => t.addEventListener('click', e => { e.stopPropagation(); bxOpen(t.dataset.pop); touched(); }));
+$('w-days').addEventListener('click', e => { const c = e.target.closest('[data-pop]'); if (!c) return; e.stopPropagation(); bxOpen(c.dataset.pop); touched(); });
 $('bx-back').addEventListener('click', e => { e.stopPropagation(); bxClose(); });
 
 // ---------------------------------------------------------------- exit to desktop
@@ -6213,7 +6346,7 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
             position:relative; color:#d6e6ff; font-size:15px; line-height:1.4; }
   #bx-pop .bx-x { position:absolute; right:12px; top:12px; width:34px; height:34px; border-radius:50%; background:#1d3450; color:#fff;
                   font-size:22px; display:flex; align-items:center; justify-content:center; }
-  #bx-pop h3 { margin:2px 0 6px; font-size:13px; color:#8fa8c8; letter-spacing:.12em; text-transform:uppercase; }
+  #bx-pop h3 { margin:2px 40px 6px 0; font-size:13px; color:#8fa8c8; letter-spacing:.12em; text-transform:uppercase; }
   .bx-top { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; } .bx-big { font-size:38px; color:#fff; } .bx-u { font-size:15px; }
   .bx-tw { font-size:22px; font-weight:700; }
   .bx-h { font-size:12px; color:#8fa8c8; letter-spacing:.1em; text-transform:uppercase; font-weight:700; margin-bottom:2px; }
@@ -6223,6 +6356,20 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   .bx-dial { width:min(260px,70vw); height:min(260px,70vw); display:block; } .bx-chart { width:100%; height:auto; display:block; margin-top:8px; }
   .bx-two { display:block; } .bx-note { margin-top:8px; color:#8fa8c8; font-size:13px; } .bx-note b { color:#fff; } .bx-c { text-align:center; }
   .bx-l { font-size:15px; }
+  /* hour-by-hour pop-ups (current temperature, forecast days) */
+  .days .go { color:#5f86b0; font-size:24px; line-height:1; }
+  .hr-top { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .hr-top > svg { width:64px; height:64px; flex:none; }
+  .hr-t { font-size:40px; font-weight:700; color:#fff; line-height:1.05; } .hr-t small { display:block; font-size:15px; font-weight:400; color:#d6e6ff; margin-top:2px; }
+  .hr-t .hi { color:#ff8a6a; } .hr-t .lo { color:#7fb8ff; }
+  .hr-stats { flex:1 0 100%; display:grid; grid-template-columns:repeat(auto-fit, minmax(92px, 1fr)); gap:8px 12px; margin-top:8px; }
+  .hr-stats small { display:block; font-size:12px; color:#8fa8c8; } .hr-stats b { font-size:16px; font-weight:650; color:#fff; white-space:nowrap; }
+  .hr-say { font-size:16px; } .hr-list { margin:10px -8px 0; }
+  .hr-row { display:grid; grid-template-columns:58px 34px 1fr 50px 62px; gap:8px; align-items:center; padding:5px 8px; font-size:17px; color:#fff; border-bottom:1px solid #1d3450; }
+  .hr-row svg { width:34px; height:34px; } .hr-row.night { background:#0a1524; } .hr-row b { font-weight:650; white-space:nowrap; } .hr-row .t { font-weight:700; }
+  .hr-row small { display:block; font-size:11px; font-weight:400; color:#8fa8c8; line-height:1.2; white-space:nowrap; }
+  .hr-row .c, .hr-row .w { text-align:right; } .hr-row .c { color:#9fc4ea; } .hr-row .c.wet { color:#4ea4ff; font-weight:700; }
+  .hr-row small i { font-style:normal; }
+  .hr-new { font-size:13px; font-weight:700; color:#8fa8c8; padding:10px 8px 4px; }
   .lbl { font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); font-weight:700; }
   .big { font-size:64px; font-weight:800; letter-spacing:-.03em; line-height:1; margin:6px 0 4px; }
   .big small { font-size:22px; color:var(--dim); font-weight:600; margin-left:4px; }
@@ -6248,7 +6395,7 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   .src { display:inline-block; font-size:10px; font-weight:800; letter-spacing:.1em; padding:2px 6px; border-radius:5px; margin-left:6px; vertical-align:middle; }
   .src.station { background:#1f6f43; color:#d8ffe8; } .src.model { background:#5a4a12; color:#ffe9a8; }
   .compass { width:58px; height:58px; float:right; }
-  .days .dy { display:grid; grid-template-columns:52px 40px 1fr auto; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--line); font-size:16px; }
+  .days .dy { display:grid; grid-template-columns:52px 40px 1fr auto auto; align-items:center; gap:8px; padding:7px 0; cursor:pointer; border-bottom:1px solid var(--line); font-size:16px; }
   .days .dy:last-child { border-bottom:0; } .days .dy svg { width:36px; height:36px; }
   .days .dn { font-weight:700; } .days .hl { font-weight:700; white-space:nowrap; } .days .hl .lo { color:#7fb8ff; } .days .hl .hi { color:#ff8a6a; }
   .days .rw { font-size:13px; color:var(--dim); text-align:right; white-space:nowrap; } .days .rw .rc { color:#7fb8ff; }
@@ -6453,7 +6600,9 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   /* narrow screens: an iPhone with Larger Text display or a zoomed-in page is only 230-340px wide to the app */
   @media (max-width:350px) {
     .wx-hero svg { width:64px; height:64px; } .wx-hero > div { min-width:0; } .wx-now { font-size:50px; }
-    .days .dy { grid-template-columns:44px 36px 1fr; row-gap:2px; }
+    .days .dy { grid-template-columns:44px 36px 1fr auto; row-gap:2px; } .days .dy .go { grid-area:1 / 4; }
+    .hr-row { font-size:14px; grid-template-columns:46px 26px 1fr 34px 28px; gap:5px; } .hr-row small { font-size:10px; } .hr-row svg { width:26px; height:26px; } .hr-row .w small i { display:none; }
+    .hr-top > svg { width:48px; height:48px; } .hr-t { font-size:34px; }
     .days .rw { grid-column:2 / -1; text-align:left; } .days .rw br { display:none; } .days .rw .rc:not(:last-child)::after { content:' \00b7  '; }
     .mhead { gap:6px; } .mtile { min-width:0; padding:10px 2px; } .mtile b { font-size:20px; } .mtile small { font-size:9px; letter-spacing:.04em; }
     #m-moonrow span, #m-moonrow b { white-space:normal; }
@@ -6559,13 +6708,13 @@ if ((/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) 
   </section>
 
   <section class="pane on" id="p-weather">
-    <div class="card">
+    <div class="card bx-tap" data-pop="now"><span class="bx-i">i</span>
       <div class="wx-hero"><svg viewBox="0 0 100 100" id="w-icon"></svg>
         <div><div class="wx-now" id="w-now">--</div><div class="sub" id="w-feel"></div></div></div>
       <div style="margin-top:10px;font-size:17px;font-weight:650" id="w-text"></div>
       <div class="sub" id="w-hl"></div>
     </div>
-    <div class="card days"><div class="lbl">Next 5 days</div><div id="w-days"></div></div>
+    <div class="card days"><div class="lbl">Next 5 days &middot; tap for hourly</div><div id="w-days"></div></div>
     <div class="grid2">
       <div class="card"><div class="lbl">Wind <span class="src" data-src="wind"></span></div><svg class="compass" id="w-comp" viewBox="-30 -30 60 60"></svg>
         <div class="val" id="w-wind">--</div><div class="sub" id="w-gust"></div></div>
@@ -6651,6 +6800,7 @@ const TITLES = {lake: 'Lake', flow: 'Project Flow', map: 'Lake Map', weather: 'W
 const LAKE_PANES = ['lake', 'flow', 'map'];          // the Lake tab's three pages (Level / Flow / Map)
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const fx = (x, n = 1) => x == null ? '--' : Number(x).toFixed(n);
+const whole = x => x == null ? '--' : String(Math.round(x) || 0);   // whole degrees, never "-0"
 const tm = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
 const cmp16 = d => ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
 const APP_VERSION = '__APPVER__';
@@ -6983,10 +7133,12 @@ let bxKind = null;
 function bxFill() {
   if (bxKind && bxKind.startsWith('wx:')) return wxFill(bxKind.slice(3));
   const W = (S && S.weather) || {};
-  $('bx-title').textContent = BX_POPS[bxKind][0];
-  $('bx-body').innerHTML = BX_POPS[bxKind][1](W, true);
+  const [title, html] = bxPop(bxKind, W, true);
+  $('bx-title').textContent = title; $('bx-body').innerHTML = html;
 }
-document.querySelectorAll('.bx-tap').forEach(t => t.addEventListener('click', () => { bxKind = t.dataset.pop; bxFill(); $('bx-back').classList.add('show'); }));
+const bxOpen = kind => { bxKind = kind; bxFill(); $('bx-back').classList.add('show'); $('bx-pop').scrollTop = 0; };
+document.querySelectorAll('.bx-tap').forEach(t => t.addEventListener('click', () => bxOpen(t.dataset.pop)));
+$('w-days').addEventListener('click', e => { const c = e.target.closest('[data-pop]'); if (c) bxOpen(c.dataset.pop); });   // a forecast day: its hours
 $('bx-back').addEventListener('click', e => {
   const t = e.target.closest('.wxtabs button');
   if (t) { wxMark(t.dataset.k); bxKind = 'wx:' + t.dataset.k; bxFill(); wxRender(); return; }
@@ -7021,9 +7173,9 @@ function renderWeather() {
   drawSun(So, W.is_day);
   // next 5 days (Open-Meteo)
   const D = W.days || [];
-  $('w-days').innerHTML = D.length ? D.map(d => `<div class="dy"><span class="dn">${esc(d.day)}</span><svg viewBox="0 0 100 100">${skyIcon(d.group, true)}</svg>
+  $('w-days').innerHTML = D.length ? D.map(d => `<div class="dy" data-pop="day:${esc(d.date)}"><span class="dn">${esc(d.day)}</span><svg viewBox="0 0 100 100">${skyIcon(d.group, true)}</svg>
       <span class="hl"><span class="hi">${fx(d.high, 0)}&deg;</span> <span class="lo">${fx(d.low, 0)}&deg;</span></span>
-      <span class="rw"><span class="rc">${d.rain_chance ?? '--'}% rain</span>${d.wind == null ? '' : '<br>' + d.wind + ' mph ' + esc(d.wind_dir || '')}</span></div>`).join('')
+      <span class="rw"><span class="rc">${d.rain_chance ?? '--'}% rain</span>${d.wind == null ? '' : '<br>' + d.wind + ' mph ' + esc(d.wind_dir || '')}</span><span class="go">&rsaquo;</span></div>`).join('')
     : '<div class="sub">Forecast not available right now</div>';
   renderPhoneMoon();
   $('w-range').innerHTML = `${fx(T.low, 0)}&deg; / ${fx(T.high, 0)}&deg;`;

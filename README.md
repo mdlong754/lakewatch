@@ -13,6 +13,8 @@ A Raspberry Pi 5 with the 10.1" Raspberry Pi Touch Display 2, showing eight scre
 
 The charts are the site's own images, so they match smithmountainlakelevel.com exactly: the same axes, the labeled lake-level lines on the right (floodplain, boat floats, SeaDoo floats, full pond, normal pond) and the water temperature.
 
+On the Weather screen, tap the current temperature for the next 24 hours, or any forecast day for that day hour by hour: temperature, feels like, chance of rain and wind. Humidity, Dew Point, Rain and Barometer open pop-ups that explain them. The phone app has the same pop-ups.
+
 To flip between screens, tap the big ‹ › arrows on the sides or swipe left or right. The dots at the bottom show which screen you're on. Ten minutes after the last tap, it goes back to the weather screen.
 
 The weather screen uses Open-Meteo (open-meteo.com), a free weather service that needs no account. There's no weather station at the house, so these are Open-Meteo's estimates for Hardy, based on weather models and nearby stations, updated every 10 minutes. Rain totals are estimates too, so they can differ from a rain gauge in the yard.

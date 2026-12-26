@@ -3,9 +3,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)          # the repo folder with lakewatch.py
 OUT = os.path.join(HERE, "out"); os.makedirs(OUT, exist_ok=True)
 """Builds an Open-Meteo-shaped response (same keys as the real Hardy response) for testing."""
-import math
+import math, os
 from datetime import datetime, timedelta, date
-def build(now_str="2026-11-17T15:45", rain_hours=(), past_days=31, code_now=0, codes_after=None):
+def build(now_str=os.environ.get("NOW", "2026-11-17T15:45"), rain_hours=(), past_days=31, code_now=0, codes_after=None):
     now = datetime.fromisoformat(now_str)
     start = datetime.combine(now.date() - timedelta(days=past_days), datetime.min.time())
     hours = [start + timedelta(hours=i) for i in range((past_days + 7) * 24)]
@@ -21,6 +21,17 @@ def build(now_str="2026-11-17T15:45", rain_hours=(), past_days=31, code_now=0, c
          "wind_direction_10m": [(i * 13) % 360 for i, h in enumerate(hours)],
          "wind_gusts_10m": [round(6 + 3 * math.sin(i / 4), 1) for i, h in enumerate(hours)],
          "shortwave_radiation": [round(rad(h), 1) for h in hours]}
+    H["is_day"] = [1 if 7 <= h.hour < 17 else 0 for h in hours]
+    H["relative_humidity_2m"] = [round(60 - 25 * math.sin((h.hour - 9) / 24 * 2 * math.pi)) for h in hours]
+    if os.environ.get("NOW"):     # made-up weather for the hour-by-hour pop-ups: a wet, windy tomorrow, then snow
+        for i, h in enumerate(hours):
+            n = (h.date() - now.date()).days
+            pc = {1: max(5, 95 - 14 * abs(h.hour - 14)), 2: 70 if 5 <= h.hour <= 10 else 20}.get(n, 10 if n <= 0 else 5)
+            H["precipitation_probability"][i] = pc
+            if n > 0: H["weather_code"][i] = (61 if n == 1 else 71) if pc >= 40 else 3 if pc >= 20 else 2 if h.hour % 5 else 0
+            if n in (1, 2): H["wind_speed_10m"][i] += 8; H["wind_gusts_10m"][i] += 18
+            if pc >= 40: H["precipitation"][i] = 0.06
+    H["apparent_temperature"] = [round(t - w * .7, 1) for t, w in zip(H["temperature_2m"], H["wind_speed_10m"])]
     days = sorted({h.date() for h in hours})
     D = {"time": [d.isoformat() for d in days],
          "temperature_2m_max": [max(H["temperature_2m"][i] for i, h in enumerate(hours) if h.date() == d) for d in days],
@@ -28,11 +39,14 @@ def build(now_str="2026-11-17T15:45", rain_hours=(), past_days=31, code_now=0, c
          "sunrise": [f"{d}T07:00" for d in days], "sunset": [f"{d}T17:07" for d in days],
          "daylight_duration": [36425.0 for d in days],
          "precipitation_sum": [round(sum(H["precipitation"][i] for i, h in enumerate(hours) if h.date() == d), 2) for d in days],
-         "precipitation_probability_max": [80 if any(h.date() == d for h in rain_hours) else 10 for d in days],
+         "precipitation_probability_max": [max(H["precipitation_probability"][i] for i, h in enumerate(hours) if h.date() == d) for d in days],
          # forecast days after today cycle through a few kinds of weather
          "weather_code": [code_now if d <= now.date() else [2, 61, 3, 0, 1, 71, 95][(d - now.date()).days % 7] for d in days],
          "wind_speed_10m_max": [round(6 + (i * 3) % 9, 1) for i, d in enumerate(days)],
-         "wind_direction_10m_dominant": [(i * 47) % 360 for i, d in enumerate(days)]}
+         "wind_direction_10m_dominant": [(i * 47) % 360 for i, d in enumerate(days)],
+         "wind_gusts_10m_max": [max(H["wind_gusts_10m"][i] for i, h in enumerate(hours) if h.date() == d) for d in days],
+         "uv_index_max": [2.4 for d in days],
+         "snowfall_sum": [1.8 if os.environ.get("NOW") and (d - now.date()).days == 2 else 0 for d in days]}
     mt = [now - timedelta(minutes=15 * k) for k in range(8, -2, -1)]
     M = {"time": [m.strftime("%Y-%m-%dT%H:%M") for m in mt], "wind_speed_10m": [1.1, 1, 1.1, 1.1, 2.1, 2.2, 2.5, 2.6, 2.7, 2.9]}
     raining = any(abs((h - now).total_seconds()) < 3600 for h in rain_hours)
